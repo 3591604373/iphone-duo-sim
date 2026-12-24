@@ -291,6 +291,39 @@
         .bw-ctrl button, .bw-btn, .bw-swap, .bw-ball, .bw-slot, .bw-bar-fill, .bw-pre-chip { transition: none; }
     }
     
+
+    /* ==== 本地增强：放大擂台、去掉站点安全区、多人赛弹窗 ==== */
+    .bw { max-width: 1180px; padding: 8px 8px 18px; }
+    .bw-head { border-bottom-width: 1px; padding-bottom: 8px; margin-bottom: 10px; }
+    .bw-head h1 { font-size: 1.5rem; }
+    .bw-grid { gap: 12px; }
+    .bw-stage { max-width: none; padding: 10px 10px 8px; }
+    .bw-canvas-wrap, .bw-bars { width: 100% !important; }
+    @media (min-width: 1000px) { .bw-canvas-wrap { width: 100% !important; } }
+
+    .bw-multi-wrap { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .bw-multi-wrap[hidden] { display: none; }
+    .bw-multi-card { width: 100%; max-width: 430px; max-height: 86vh; overflow: auto; background: #ffffff; color: #111111; border-radius: 16px; padding: 14px 14px 16px; box-shadow: 0 20px 60px rgba(0,0,0,.5); font-family: system-ui, "Noto Sans SC", sans-serif; }
+    .bw-multi-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .bw-multi-top b { font-size: 1.05rem; }
+    .bw-multi-top button { border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; color: inherit; padding: 4px 8px; }
+    .bw-multi-count { display: flex; align-items: center; gap: 10px; font-size: .92rem; margin-bottom: 8px; }
+    .bw-multi-count strong { font-size: 1.5rem; min-width: 1.4em; text-align: center; }
+    .bw-multi-count button { width: 40px; height: 40px; border-radius: 12px; border: 2px solid #111; background: #fff; font-size: 1.2rem; font-weight: 700; cursor: pointer; color: #111; }
+    .bw-multi-count small { opacity: .55; margin-left: auto; font-size: .8rem; }
+    .bw-multi-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
+    .bw-multi-row { display: flex; align-items: center; gap: 8px; }
+    .bw-multi-row .n { width: 20px; opacity: .5; font-size: .85rem; }
+    .bw-multi-row select { flex: 1; min-width: 0; border: 1.5px solid rgba(0,0,0,.2); border-radius: 10px; padding: 8px 6px; font-size: .9rem; background: #fff; color: #111; }
+    .bw-multi-actions { display: flex; gap: 8px; margin: 10px 0; }
+    .bw-multi-actions button { flex: 1; border: 2px solid #111; border-radius: 12px; padding: 12px 10px; font-size: .95rem; font-weight: 700; cursor: pointer; }
+    #bwMultiRun { background: #111; color: #fff; }
+    #bwMultiRandomFill { background: transparent; color: #111; }
+    .bw-multi-out { font-size: .86rem; line-height: 1.7; white-space: pre-wrap; }
+    .bw-multi-out .rd { margin-top: 8px; font-weight: 700; }
+    .bw-multi-out .champ { font-size: 1.1rem; font-weight: 800; margin-top: 8px; }
+    .bw-multi-out .line { opacity: .8; }
+
 </style>
 </head>
 <body>
@@ -371,6 +404,7 @@
                         <button type="button" class="bw-btn primary" id="bwStart" disabled>开始对战</button>
                         <button type="button" class="bw-btn ghost" id="bwRandom">随机配对</button>
                         <button type="button" class="bw-btn ghost bw-wide" id="bwStreak">连胜挑战</button>
+                        <button type="button" class="bw-btn ghost bw-wide" id="bwMulti">多人赛（淘汰赛）</button>
                     </div>
                 </section>
 
@@ -388,6 +422,26 @@
 
     <!-- 手机：选好双方后钉在底部导航上方的「开打」，不用从图鉴再翻回上面找按钮 -->
     <div class="bw-quick" id="bwQuick"><button type="button" class="bw-btn primary" id="bwQuickBtn"></button></div>
+    <!-- 多人赛弹窗 -->
+    <div class="bw-multi-wrap" id="bwMultiWrap" hidden>
+      <div class="bw-multi-card" role="dialog" aria-modal="true" aria-label="多人赛">
+        <div class="bw-multi-top"><b>多人赛 · 淘汰赛</b><button type="button" id="bwMultiClose" aria-label="关闭">✕</button></div>
+        <div class="bw-multi-count">
+          <span>参赛人数</span>
+          <button type="button" id="bwMultiMinus" aria-label="减少人数">−</button>
+          <strong id="bwMultiNum">4</strong>
+          <button type="button" id="bwMultiPlus" aria-label="增加人数">＋</button>
+          <small>2–8 人</small>
+        </div>
+        <div class="bw-multi-list" id="bwMultiList"></div>
+        <div class="bw-multi-actions">
+          <button type="button" id="bwMultiRandomFill">随机抽签</button>
+          <button type="button" id="bwMultiRun">开赛</button>
+        </div>
+        <div class="bw-multi-out" id="bwMultiOut"></div>
+      </div>
+    </div>
+
 <script>
 
 /* ================= 小球对战 · 对战引擎 =================
@@ -799,6 +853,46 @@ var BW = (function () {
   }
   // 木板落点：多数立在自己和对手之间，而且偏向对手那一头——对手冲过来先撞板，自己身后留着走位的余地
   // （板子对自己也是实体的，铺在脚边等于给自己挖坑）；其余随机撒
+  // 老木师的木板贴着擂台四边放；已经有木板时，从已有木板旁边接着往外接
+  function plankBlocked(g, x, y, v) {
+    var w = v ? 30 : 66, h = v ? 66 : 30, l = x - w / 2, t = y - h / 2;
+    for (var i = 0; i < g.blocks.length; i++) {
+      var b = g.blocks[i];
+      if (l < b.x + b.w + 2 && l + w + 2 > b.x && t < b.y + b.h + 2 && t + h + 2 > b.y) return true;
+    }
+    return false;
+  }
+
+  function carpenterWallSpot(g, u) {
+    var mine = [], i, b;
+    for (i = 0; i < g.blocks.length; i++) {
+      b = g.blocks[i];
+      if (b.side === u.side && b.style === 'carpenter') mine.push(b);
+    }
+    if (mine.length) {
+      for (var t = 0; t < 6; t++) {
+        b = mine[g.rng.int(0, mine.length - 1)];
+        var dir = g.rng.f() < 0.5 ? 1 : -1;
+        if (b.h > b.w) {
+          var cy = b.y + b.h / 2 + dir * (b.h + 4);
+          if (cy < 33 || cy > SIZE - 33) cy = b.y + b.h / 2 - dir * (b.h + 4);
+          if (cy < 33 || cy > SIZE - 33) continue;
+          return { x: (b.x + b.w / 2) < SIZE / 2 ? 21 : SIZE - 21, y: cy, v: true };
+        }
+        var cx = b.x + b.w / 2 + dir * (b.w + 4);
+        if (cx < 33 || cx > SIZE - 33) cx = b.x + b.w / 2 - dir * (b.w + 4);
+        if (cx < 33 || cx > SIZE - 33) continue;
+        return { x: cx, y: (b.y + b.h / 2) < SIZE / 2 ? 21 : SIZE - 21, v: false };
+      }
+    }
+    // 还没有木板：先把第一块贴在靠自己这边的一面墙上
+    var wall = g.rng.f() < 0.5 ? (u.x < SIZE / 2 ? 'left' : 'right') : (u.y < SIZE / 2 ? 'top' : 'bottom');
+    if (wall === 'left' || wall === 'right') {
+      return { x: wall === 'left' ? 21 : SIZE - 21, y: g.rng.range(70, SIZE - 70), v: true };
+    }
+    return { x: g.rng.range(70, SIZE - 70), y: wall === 'top' ? 21 : SIZE - 21, v: false };
+  }
+
   function plankSpot(g, u, e, rMin, rMax) {
     var a, rr, v;
     if (g.rng.f() < 0.75) {
@@ -1639,7 +1733,7 @@ var BW = (function () {
   def({
     id: 'carpenter', name: '老木师', color: '#b98045', ink: '#ffffff', role: '场地', speed: 194,
     skill: '铺木板 · 修墙',
-    desc: '不断在两人之间铺橡木木板：谁也过不去，挡路又挡飞行物，对手撞上尖锐面会被扎 3 点（板子 14 点耐久）；每 2.8 秒修补一次被打坏的板子（一次补 2 块、各 4 点），修补的瞬间无敌 0.4 秒；对手在 420 以内时，每 3.2 秒在它脚下架起木架，0.55 秒后合拢——圈会跟到最后一刻前 0.35 秒，没跑掉就 7 点伤害并眩晕。',
+    desc: '贴着擂台墙边铺橡木木板，并沿着已有的木板继续往两边接：挡路又挡飞行物，对手撞上尖锐面会被扎 3 点（板子 14 点耐久）；每 2.8 秒修补一次被打坏的板子（一次补 2 块、各 4 点），修补的瞬间无敌 0.4 秒；对手在 420 以内时，每 3.2 秒在它脚下架起木架，0.55 秒后合拢——圈会跟到最后一刻前 0.35 秒，没跑掉就 7 点伤害并眩晕。',
     stats: { spd: 3, rng: 3, pow: 3, sus: 4 },
     update: function (g, u, e) {
       wander(g, u, e);
@@ -1657,9 +1751,12 @@ var BW = (function () {
         say(g, u, '修补木墙');
       }
       if (u.mark) { if (u.mark.ttl > 0.35) { u.mark.x = clamp(e.x, 70, SIZE - 70); u.mark.y = clamp(e.y, 70, SIZE - 70); } else u.mark = null; }
-      if (countSide(g, 'blocks', u) < 12 && ready(g, u, 'plank', 1.5)) {
-        var c = plankSpot(g, u, e, 90, 240);       // 多数立在自己和对手之间当掩体，其余随机撒
-        blockAdd(g, u, c.x, c.y, c.v);
+      if (countSide(g, 'blocks', u) < 16 && ready(g, u, 'plank', 1.2)) {
+        for (var attempt = 0; attempt < 8; attempt++) {
+          var c = carpenterWallSpot(g, u);
+          if (plankBlocked(g, c.x, c.y, c.v)) continue;
+          if (blockAdd(g, u, c.x, c.y, c.v)) break;
+        }
       }
       if (dist(u, e) <= 420 && ready(g, u, 'trap', 3.2)) {
         say(g, u, '架起木架');
@@ -3263,5 +3360,101 @@ var BW = (function () {
     })();
     
 </script>
+
+<script>
+(function () {
+  'use strict';
+  if (typeof BW === 'undefined') return;
+  var TYPES = BW.TYPES, ORDER = BW.ORDER;
+  var $ = function (id) { return document.getElementById(id); };
+  var wrap = $('bwMultiWrap');
+  var count = 4, picks = [];
+
+  function nameOf(id) { return (TYPES[id] && TYPES[id].name) || id; }
+  function randomDistinct(n) {
+    var pool = ORDER.slice(), out = [];
+    while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    while (out.length < n) out.push(ORDER[Math.floor(Math.random() * ORDER.length)]);
+    return out;
+  }
+  function render() {
+    $('bwMultiNum').textContent = String(count);
+    var list = $('bwMultiList');
+    list.innerHTML = '';
+    picks.forEach(function (id, i) {
+      var row = document.createElement('div'); row.className = 'bw-multi-row';
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = String(i + 1);
+      var sel = document.createElement('select');
+      sel.setAttribute('aria-label', '第 ' + (i + 1) + ' 位选手');
+      ORDER.forEach(function (id2) {
+        var o = document.createElement('option');
+        o.value = id2; o.textContent = nameOf(id2);
+        if (id2 === id) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () { picks[i] = sel.value; });
+      row.appendChild(n); row.appendChild(sel); list.appendChild(row);
+    });
+  }
+  function init() {
+    picks = randomDistinct(count);
+    render();
+    $('bwMultiOut').textContent = '选好人数和选手后点「开赛」，单败淘汰，输一场就淘汰。';
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function runBracket() {
+    var seed = (Math.random() * 4294967295) >>> 0;
+    var cur = shuffle(picks.slice());
+    var out = $('bwMultiOut');
+    out.innerHTML = '';
+    var round = 1;
+    while (cur.length > 1) {
+      var next = [], lines = [];
+      for (var k = 0; k < cur.length; k += 2) {
+        if (k + 1 >= cur.length) { next.push(cur[k]); lines.push(nameOf(cur[k]) + ' 轮空晋级'); continue; }
+        var a = cur[k], b = cur[k + 1];
+        var res = BW.play(a, b, (seed++) >>> 0, null);
+        var w;
+        if (res.winner === 0) w = a; else if (res.winner === 1) w = b;
+        else w = (res.hpA >= res.hpB) ? a : b;
+        next.push(w);
+        lines.push(nameOf(a) + ' ' + Math.round(res.hpA) + ' : ' + Math.round(res.hpB) + ' ' + nameOf(b) + '  → ' + nameOf(w) + ' 胜');
+      }
+      var block = document.createElement('div');
+      var h = document.createElement('div'); h.className = 'rd'; h.textContent = '第 ' + round + ' 轮';
+      block.appendChild(h);
+      lines.forEach(function (t) { var d = document.createElement('div'); d.className = 'line'; d.textContent = t; block.appendChild(d); });
+      out.appendChild(block);
+      cur = next; round++;
+    }
+    var c = document.createElement('div'); c.className = 'champ'; c.textContent = '🏆 冠军：' + nameOf(cur[0]);
+    out.appendChild(c);
+  }
+
+  $('bwMulti').addEventListener('click', function () {
+    wrap.hidden = false;
+    if (!picks.length) init(); else render();
+  });
+  $('bwMultiClose').addEventListener('click', function () { wrap.hidden = true; });
+  wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.hidden = true; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') wrap.hidden = true; });
+  $('bwMultiMinus').addEventListener('click', function () {
+    count = Math.max(2, count - 1); picks = picks.slice(0, count);
+    while (picks.length < count) picks.push(ORDER[Math.floor(Math.random() * ORDER.length)]);
+    render();
+  });
+  $('bwMultiPlus').addEventListener('click', function () {
+    count = Math.min(8, count + 1); picks = picks.slice(0, count);
+    while (picks.length < count) picks.push(ORDER[Math.floor(Math.random() * ORDER.length)]);
+    render();
+  });
+  $('bwMultiRandomFill').addEventListener('click', function () { picks = randomDistinct(count); render(); });
+  $('bwMultiRun').addEventListener('click', runBracket);
+})();
+</script>
+
 </body>
 </html>

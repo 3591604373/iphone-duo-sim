@@ -107,6 +107,7 @@ button{font-family:inherit;cursor:pointer}
 .gamebar .gtitle small{color:var(--dim);font-weight:500;font-size:10.5px;margin-left:6px}
 .gamebar button{border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;border-radius:99px;padding:6px 12px;font-size:12px}
 .arenaWrap{flex:1;min-height:0;position:relative}
+iframe#battleFrame{flex:1;width:100%;border:0;background:#0b0d12;display:block}
 #arena{position:absolute;inset:0;width:100%;height:100%;display:block}
 .battleInfo{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(12,14,20,.72);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:12px;color:#dfe6f3;white-space:nowrap;z-index:3}
 .battleMsg{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);top:30%;font-size:clamp(20px,7vw,34px);font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.7);z-index:4;pointer-events:none;text-align:center}
@@ -192,8 +193,8 @@ button{font-family:inherit;cursor:pointer}
             <button id="dualFold">折一下</button>
           </div>
           <div class="cell">
-            <div class="big" id="dualScore">0 : 0</div>
-            <div class="lbl">小球对战 · 战绩</div>
+            <div class="big" id="dualScore">33 种球</div>
+            <div class="lbl">小球对战 · 含老木师</div>
             <button id="dualBattle" class="main">开一局</button>
           </div>
         </div>
@@ -219,31 +220,10 @@ button{font-family:inherit;cursor:pointer}
 <div class="overlay hidden" id="game">
   <div class="gamebar">
     <button id="gameClose">✕ 关闭</button>
-    <div class="gtitle">小球对战<small>电子斗蛐蛐</small></div>
-    <button id="gameSpeed">1×</button>
+    <div class="gtitle">小球对战<small>原版 33 种球 · 含老木师</small></div>
+    <a id="openNewTab" href="ball-game.html" target="_blank" rel="noopener" style="border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;border-radius:99px;padding:6px 12px;font-size:12px;text-decoration:none">新窗口</a>
   </div>
-  <div class="arenaWrap" id="arenaWrap">
-    <canvas id="arena"></canvas>
-    <div class="battleInfo" id="battleInfo">抽卡中…</div>
-    <div class="battleMsg" id="battleMsg"></div>
-  </div>
-  <div class="cards">
-    <div class="card" id="cardA">
-      <div class="cname"><span class="dot"></span><span class="nm">—</span></div>
-      <div class="stat"><span>生命 <b class="hp">—</b></span><span>攻击 <b class="atk">—</b></span><span>速度 <b class="spd">—</b></span></div>
-      <div class="hpbar"><i></i></div>
-    </div>
-    <div class="vs">VS</div>
-    <div class="card" id="cardB">
-      <div class="cname"><span class="dot"></span><span class="nm">—</span></div>
-      <div class="stat"><span>生命 <b class="hp">—</b></span><span>攻击 <b class="atk">—</b></span><span>速度 <b class="spd">—</b></span></div>
-      <div class="hpbar"><i></i></div>
-    </div>
-  </div>
-  <div class="gameActions">
-    <button id="btnReroll">重新抽卡</button>
-    <button id="btnFight" class="primary">开战</button>
-  </div>
+  <iframe id="battleFrame" title="小球对战" src="about:blank"></iframe>
 </div>
 
 <script>
@@ -290,7 +270,7 @@ button{font-family:inherit;cursor:pointer}
     $('#homeFolds').textContent = String(state.folds);
     $('#foldCount').innerHTML = state.folds + '<small>次</small>';
     $('#dualFolds').textContent = String(state.folds);
-    $('#dualScore').textContent = state.wins[0] + ' : ' + state.wins[1];
+    $('#dualScore').textContent = '33 种球';
     renderFold();
     layoutDevice();
   }
@@ -415,302 +395,23 @@ button{font-family:inherit;cursor:pointer}
   }
   tick(); setInterval(tick, 15000);
 
-  /* ================= ball battle ================= */
-  var BOX = {
-    water: { name: '爆浆水球', color: '#35c3ff', color2: '#0c74c9', hp: [145, 190], atk: [6, 10], spd: [62, 86], r: 1.18 },
-    steel: { name: '钨钢球', color: '#9aa6b6', color2: '#3a4552', hp: [125, 155], atk: [14, 20], spd: [64, 88], r: 1.05 },
-    bounce: { name: '高弹球', color: '#ff9138', color2: '#c9530a', hp: [95, 122], atk: [9, 13], spd: [120, 150], r: 0.92 },
-    bean: { name: '红小豆', color: '#ff5d73', color2: '#b71c3a', hp: [110, 140], atk: [10, 14], spd: [88, 112], r: 0.88 },
-    volt: { name: '电光球', color: '#ffe14d', color2: '#c99a00', hp: [88, 112], atk: [11, 15], spd: [130, 160], r: 0.80 },
-    tofu: { name: '豆腐球', color: '#f5f1e6', color2: '#b9b19d', hp: [70, 95], atk: [13, 18], spd: [105, 135], r: 0.95 },
-    gold: { name: '金蛋球', color: '#ffd257', color2: '#b98208', hp: [120, 150], atk: [7, 10], spd: [80, 100], r: 1.0 }
-  };
-  var game = { open: false, running: false, over: false, speed: 1, fighters: [], particles: [], shake: 0, pairCd: 0, last: 0, raf: 0, msgT: 0 };
-
-  var canvas = $('#arena'), ctx = canvas.getContext('2d');
-  var arenaWrap = $('#arenaWrap');
-  var CW = 0, CH = 0;
-
-  function resizeCanvas() {
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    var r = arenaWrap.getBoundingClientRect();
-    CW = Math.max(200, r.width); CH = Math.max(160, r.height);
-    canvas.width = Math.round(CW * dpr); canvas.height = Math.round(CH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  function makeFighter(side, key) {
-    var k = key || pick(Object.keys(BOX));
-    var t = BOX[k];
-    var hp = Math.round(rnd(t.hp[0], t.hp[1]));
-    return {
-      side: side, key: k, t: t,
-      name: t.name + (Math.random() < 0.35 ? ' · ' + pick(['铁蛋', '小胖', '闪电', '暴风', '软糖', '煤球']) : ''),
-      maxHp: hp, hp: hp, atk: Math.round(rnd(t.atk[0], t.atk[1])), spd: Math.round(rnd(t.spd[0], t.spd[1])),
-      r: t.r * rnd(0.92, 1.08), x: 0, y: 0, vx: 0, vy: 0, rad: 0, cd: 0, wob: 0, hit: 0
-    };
-  }
-
-  function spawnPositions() {
-    var f = game.fighters;
-    if (f.length < 2) return;
-    f[0].x = CW * 0.25; f[0].y = CH * 0.5;
-    f[1].x = CW * 0.75; f[1].y = CH * 0.5;
-    f.forEach(function (b) { b.vx = rnd(-1, 1) * 60; b.vy = rnd(-1, 1) * 60; b.cd = 0; b.hit = 0; });
-  }
-
-  function setMsg(m) {
-    var el = $('#battleMsg');
-    el.textContent = m || '';
-  }
-
-  function renderCards() {
-    ['A', 'B'].forEach(function (side, i) {
-      var b = game.fighters[i]; if (!b) return;
-      var card = $('#card' + side);
-      card.querySelector('.dot').style.background = b.t.color;
-      card.querySelector('.nm').textContent = b.name;
-      card.querySelector('.hp').textContent = Math.max(0, Math.round(b.hp)) + '/' + b.maxHp;
-      card.querySelector('.atk').textContent = b.atk;
-      card.querySelector('.spd').textContent = b.spd;
-      card.querySelector('.hpbar i').style.width = clamp(b.hp / b.maxHp * 100, 0, 100) + '%';
-    });
-  }
-
-  function newRound() {
-    game.running = false; game.over = false;
-    var keys = Object.keys(BOX);
-    var k1 = pick(keys);
-    var k2 = pick(keys.filter(function (k) { return k !== k1; }));
-    game.fighters = [makeFighter(0, k1), makeFighter(1, k2)];
-    game.particles = [];
-    game.shake = 0; game.pairCd = 0;
-    setMsg('');
-    resizeCanvas();
-    spawnPositions();
-    $('#btnFight').textContent = '开战';
-    $('#btnFight').disabled = false;
-    $('#btnReroll').disabled = false;
-    $('#battleInfo').textContent = '红方 vs 蓝方 · 点「开战」';
-    renderCards();
-    draw();
-  }
-
-  function startBattle() {
-    if (game.running || !game.fighters.length) return;
-    if (game.fighters[0].hp <= 0 || game.fighters[1].hp <= 0) { newRound(); }
-    game.running = true; game.over = false;
-    game.last = performance.now();
-    setMsg('');
-    $('#btnFight').textContent = '战斗中…';
-    $('#btnFight').disabled = true;
-    $('#btnReroll').disabled = true;
-    $('#battleInfo').textContent = '战斗中 · 小球自动寻敌';
-    game.raf = requestAnimationFrame(loop);
-  }
-
-  function finishBattle(winner) {
-    game.running = false; game.over = true;
-    var side = winner.side;
-    state.wins[side] += 1;
-    setMsg(winner.name + ' 获胜！');
-    $('#battleInfo').textContent = '战绩 红 ' + state.wins[0] + ' : ' + state.wins[1] + ' 蓝';
-    $('#btnFight').textContent = '再来一局';
-    $('#btnFight').disabled = false;
-    $('#btnReroll').disabled = false;
-    render(); // dual score
-    renderCards();
-  }
-
-  function impact(a, b) {
-    // a、b 互相伤害
-    var da = Math.max(1, Math.round(b.atk * rnd(0.85, 1.15)));
-    var db = Math.max(1, Math.round(a.atk * rnd(0.85, 1.15)));
-    a.hp -= da; b.hp -= db;
-    a.hit = 1; b.hit = 1;
-    for (var i = 0; i < 10; i++) {
-      game.particles.push({
-        x: (a.x + b.x) / 2 + rnd(-8, 8), y: (a.y + b.y) / 2 + rnd(-8, 8),
-        vx: rnd(-160, 160), vy: rnd(-160, 160), life: rnd(0.25, 0.5), color: i % 2 ? a.t.color : b.t.color, r: rnd(2, 4)
-      });
-    }
-    game.shake = 7;
-    renderCards();
-    if (a.hp <= 0 || b.hp <= 0) {
-      // 同时归零：血多者算赢
-      var winner;
-      if (a.hp <= 0 && b.hp <= 0) winner = (a.hp === b.hp) ? (Math.random() < 0.5 ? a : b) : (a.hp > b.hp ? a : b);
-      else winner = a.hp <= 0 ? b : a;
-      finishBattle(winner);
-    }
-  }
-
-  function loop(ts) {
-    if (!game.running) return;
-    var dt = Math.min(0.034, (ts - game.last) / 1000) * game.speed;
-    game.last = ts;
-    update(dt);
-    draw();
-    game.raf = requestAnimationFrame(loop);
-  }
-
-  function update(dt) {
-    var f = game.fighters; if (f.length < 2) return;
-    var a = f[0], b = f[1];
-    game.pairCd = Math.max(0, game.pairCd - dt);
-    [a, b].forEach(function (ball, i) {
-      var other = f[1 - i];
-      ball.rad = ball.r * Math.min(CW, CH) * 0.085;
-      var dx = other.x - ball.x, dy = other.y - ball.y;
-      var d = Math.hypot(dx, dy) || 1;
-      var base = Math.min(CW, CH);
-      var acc = base * 0.85;
-      // 轻微摆动，避免直线对撞太单调
-      var nx = dx / d, ny = dy / d;
-      var px = -ny, py = nx;
-      var wob = Math.sin(ts_hack(ball) * 2.2) * 0.35;
-      ball.vx += (nx + px * wob) * acc * dt;
-      ball.vy += (ny + py * wob) * acc * dt;
-      var maxV = ball.spd * base / 520;
-      var sp = Math.hypot(ball.vx, ball.vy) || 1;
-      if (sp > maxV) { ball.vx = ball.vx / sp * maxV; ball.vy = ball.vy / sp * maxV; }
-      if (sp < maxV * 0.45) { ball.vx *= 1.02; ball.vy *= 1.02; }
-      ball.x += ball.vx * dt; ball.y += ball.vy * dt;
-      var lo = ball.rad + 4;
-      if (ball.x < lo) { ball.x = lo; ball.vx = Math.abs(ball.vx); }
-      if (ball.x > CW - lo) { ball.x = CW - lo; ball.vx = -Math.abs(ball.vx); }
-      if (ball.y < lo) { ball.y = lo; ball.vy = Math.abs(ball.vy); }
-      if (ball.y > CH - lo) { ball.y = CH - lo; ball.vy = -Math.abs(ball.vy); }
-      ball.cd = Math.max(0, ball.cd - dt);
-      ball.hit = Math.max(0, ball.hit - dt * 5);
-    });
-    // 碰撞
-    var dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, minD = a.rad + b.rad;
-    if (d < minD) {
-      var nx = dx / d, ny = dy / d, ov = (minD - d) / 2;
-      a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
-      var p1 = a.vx * nx + a.vy * ny, p2 = b.vx * nx + b.vy * ny;
-      if (p1 - p2 < 0) {
-        var m1 = a.rad * a.rad, m2 = b.rad * b.rad;
-        a.vx += nx * (p2 - p1) * 2 * m2 / (m1 + m2); a.vy += ny * (p2 - p1) * 2 * m2 / (m1 + m2);
-        b.vx -= nx * (p2 - p1) * 2 * m1 / (m1 + m2); b.vy -= ny * (p2 - p1) * 2 * m1 / (m1 + m2);
-      }
-      if (game.pairCd <= 0 && a.hp > 0 && b.hp > 0) {
-        game.pairCd = 0.38;
-        impact(a, b);
-      }
-    }
-    // particles
-    for (var i = game.particles.length - 1; i >= 0; i--) {
-      var p = game.particles[i];
-      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
-      p.life -= dt; p.r *= 0.97;
-      if (p.life <= 0) game.particles.splice(i, 1);
-    }
-    game.shake = Math.max(0, game.shake - dt * 30);
-  }
-  var _ts = 0;
-  function ts_hack(ball) { return _ts += 0; }
-  function wobble(ball) { return 0; }
-
-  function draw() {
-    ctx.clearRect(0, 0, CW, CH);
-    // 背景
-    var g = ctx.createLinearGradient(0, 0, 0, CH);
-    g.addColorStop(0, '#101827'); g.addColorStop(0.55, '#0a0d16'); g.addColorStop(1, '#070910');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
-    // 网格
-    ctx.strokeStyle = 'rgba(120,160,230,.07)'; ctx.lineWidth = 1;
-    for (var x = 30; x < CW; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, CH); ctx.stroke(); }
-    for (var y = 30; y < CH; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(CW, y); ctx.stroke(); }
-    // 中线
-    ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.setLineDash([6, 8]);
-    ctx.beginPath(); ctx.moveTo(CW / 2, 0); ctx.lineTo(CW / 2, CH); ctx.stroke(); ctx.setLineDash([]);
-
-    if (game.shake > 0) { ctx.save(); ctx.translate(rnd(-1, 1) * game.shake, rnd(-1, 1) * game.shake); }
-    game.fighters.forEach(function (b) {
-      if (!b) return;
-      var r = b.rad || b.r * Math.min(CW, CH) * 0.085;
-      // 阴影
-      ctx.beginPath(); ctx.ellipse(b.x, b.y + r * 0.82, r * 0.85, r * 0.3, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
-      // 光晕
-      ctx.beginPath(); ctx.arc(b.x, b.y, r * 1.35, 0, Math.PI * 2);
-      ctx.fillStyle = b.t.color + '22'; ctx.fill();
-      // 球体
-      var gr = ctx.createRadialGradient(b.x - r * .35, b.y - r * .4, r * .1, b.x, b.y, r * 1.05);
-      gr.addColorStop(0, '#ffffff'); gr.addColorStop(.25, b.t.color); gr.addColorStop(1, b.t.color2);
-      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
-      if (b.hit > 0) { ctx.beginPath(); ctx.arc(b.x, b.y, r + 3, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,' + b.hit + ')'; ctx.lineWidth = 3; ctx.stroke(); }
-      // 眼睛
-      var ex = r * .32, ey = -r * .12, er = Math.max(2, r * .13);
-      ctx.fillStyle = '#0a0a0c';
-      ctx.beginPath(); ctx.arc(b.x - ex, b.y + ey, er, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(b.x + ex, b.y + ey, er, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(b.x - ex - er * .3, b.y + ey - er * .3, er * .35, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(b.x + ex - er * .3, b.y + ey - er * .3, er * .35, 0, Math.PI * 2); ctx.fill();
-      // 嘴
-      ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = Math.max(1.5, r * .05);
-      ctx.beginPath(); ctx.arc(b.x, b.y + r * .25, r * .22, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-      // 名字
-      ctx.font = '600 ' + Math.max(11, Math.min(15, r * .42)) + 'px system-ui,sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillStyle = 'rgba(255,255,255,.88)';
-      ctx.fillText(b.name, clamp(b.x, 60, CW - 60), b.y - r - 10);
-      // 血条
-      var bw = Math.max(64, r * 2.1), bh = Math.max(5, r * .12), bx = clamp(b.x - bw / 2, 10, CW - bw - 10), by = b.y - r - 24;
-      ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(bx, by, bw, bh);
-      var ratio = clamp(b.hp / b.maxHp, 0, 1);
-      ctx.fillStyle = ratio > .5 ? '#4fd67e' : ratio > .25 ? '#f2c14e' : '#ff5b5b';
-      ctx.fillRect(bx, by, bw * ratio, bh);
-      // 数值
-      ctx.font = '600 11px system-ui,sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,.75)';
-      ctx.fillText(Math.max(0, Math.round(b.hp)) + '/' + b.maxHp, clamp(b.x, 60, CW - 60), by - 4);
-    });
-    game.particles.forEach(function (p) {
-      ctx.globalAlpha = clamp(p.life * 2.5, 0, 1);
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = p.color; ctx.fill();
-      ctx.globalAlpha = 1;
-    });
-    if (game.shake > 0) ctx.restore();
-  }
-
+  /* ================= ball battle（iframe 嵌入原版 33 球，含老木师） ================= */
   function openGame() {
     $('#game').classList.remove('hidden');
-    game.open = true;
-    resizeCanvas();
-    newRound();
+    var fr = $('#battleFrame');
+    if (!fr.getAttribute('src') || fr.getAttribute('src') === 'about:blank') fr.src = 'ball-game.html';
   }
   function closeGame() {
-    game.running = false; game.open = false;
-    if (game.raf) cancelAnimationFrame(game.raf);
     $('#game').classList.add('hidden');
+    $('#battleFrame').src = 'about:blank';
     render();
   }
   $('#gameClose').addEventListener('click', closeGame);
-  $('#btnFight').addEventListener('click', function () {
-    if (game.over || game.fighters.some(function (b) { return b.hp <= 0; })) { newRound(); }
-    startBattle();
-  });
-  $('#btnReroll').addEventListener('click', function () { if (!game.running) newRound(); });
-  $('#gameSpeed').addEventListener('click', function () {
-    game.speed = game.speed === 1 ? 2 : 1;
-    $('#gameSpeed').textContent = game.speed + '×';
-  });
-  window.addEventListener('resize', function () {
-    layoutDevice();
-    if (game.open) { resizeCanvas(); }
-    if (!game.running) draw();
-  });
+  window.addEventListener('resize', function () { layoutDevice(); });
 
   /* ================= init ================= */
   layoutDevice();
   render();
-  renderCards();
 })();
 </script>
 </body>

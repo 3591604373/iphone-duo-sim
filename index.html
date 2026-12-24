@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>iPhone Duo 模拟器 · 折叠屏 + 小球对战</title>
+<style>
+:root{
+  --stage:#0c0c0f; --stage2:#17171c; --txt:#f4f4f6; --dim:#9a9aa6;
+  --card:#1a1a20; --line:rgba(255,255,255,.12);
+  --accent:#5b8cff;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--stage);color:var(--txt);font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+button{font-family:inherit;cursor:pointer}
+#app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px 4px;flex:none}
+.brand{font-size:15px;font-weight:800;letter-spacing:.3px}
+.brand small{font-weight:500;color:var(--dim);font-size:11px;margin-left:6px}
+.sub{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:2px 9px}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;padding:6px 8px;perspective:1400px}
+.device{position:relative;width:300px;height:600px;border-radius:40px;background:#0b0b0d;
+  box-shadow:0 0 0 6px #1c1c22,0 0 0 7px #3a3a44,0 30px 60px rgba(0,0,0,.6),0 0 80px rgba(90,140,255,.10);
+  transition:width .35s cubic-bezier(.2,.8,.2,1),height .35s cubic-bezier(.2,.8,.2,1),border-radius .35s ease,transform .55s ease;
+  transform-style:preserve-3d;overflow:hidden}
+.device.flip{transform:rotateY(180deg)}
+.device::after{content:"";position:absolute;left:50%;top:6px;bottom:6px;width:1px;background:rgba(255,255,255,.05);pointer-events:none;z-index:5}
+.screen{position:absolute;inset:0;background:#08080a;border-radius:inherit;overflow:hidden;backface-visibility:hidden;display:flex;flex-direction:column}
+.backface{position:absolute;inset:0;border-radius:inherit;overflow:hidden;backface-visibility:hidden;transform:rotateY(180deg);
+  background:linear-gradient(135deg,#f3ecdf,#dfd4bf 42%,#efe7d6 60%,#cbbfa9);display:flex;align-items:flex-start;justify-content:center;padding:18px}
+.backface .hinge{position:absolute;top:0;bottom:0;left:50%;width:2px;background:rgba(0,0,0,.14)}
+.backface .module{width:34%;aspect-ratio:1;border-radius:24px;background:linear-gradient(135deg,#e9e2d6,#cdbfa8);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);position:relative}
+.backface .module i{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 35%,#4c4c52,#0a0a0c 60%);box-shadow:0 0 0 3px #0a0a0c}
+.backface .module i:nth-child(1){width:38%;height:38%;left:8%;top:8%}
+.backface .module i:nth-child(2){width:38%;height:38%;right:8%;top:8%}
+.backface .module i:nth-child(3){width:38%;height:38%;left:8%;bottom:8%}
+.backface .backtext{position:absolute;bottom:26px;left:0;right:0;text-align:center;color:#5b5346;font-size:12px;letter-spacing:1px}
+.pane{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
+.hidden{display:none!important}
+
+/* boot */
+.boot{background:#f6f6f8;color:#111;align-items:center;justify-content:center;padding:24px 18px;text-align:center}
+.boot .hello{width:68%;max-width:420px;margin-bottom:16px}
+.boot .tagline{font-size:13px;color:#666;letter-spacing:.2px}
+.boot .swipe{position:absolute;bottom:54px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid rgba(0,0,0,.10);
+  border-radius:99px;padding:8px 18px;font-size:13px;color:#111;box-shadow:0 4px 14px rgba(0,0,0,.08);white-space:nowrap}
+.boot .swipe::after{content:"↑";margin-left:8px;display:inline-block;animation:bob 1.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+.hbar{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:120px;height:5px;border-radius:99px;background:rgba(0,0,0,.85)}
+.hbar.light{background:rgba(255,255,255,.75)}
+
+/* home */
+.home{background:radial-gradient(130% 100% at 20% 0%,#18263a 0%,#0b0f16 55%,#0a0b10 100%);color:#fff;padding:20px 18px;justify-content:flex-start}
+.home .clock{text-align:center;margin-top:6px}
+.home .clock b{display:block;font-size:clamp(34px,9vw,58px);font-weight:700;letter-spacing:1px;line-height:1}
+.home .clock span{display:block;font-size:12px;color:#9fb0c6;margin-top:6px}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;margin-top:26px;padding:0 4px}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;color:#fff;font-size:11.5px}
+.app .ico{width:clamp(42px,13vw,58px);height:clamp(42px,13vw,58px);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:24px;
+  box-shadow:0 6px 16px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.10)}
+.app .ico.fold{background:linear-gradient(145deg,#ff6f6f,#b31f3f)}
+.app .ico.battle{background:linear-gradient(145deg,#4ec6ff,#1f5fd6)}
+.app .ico.about{background:linear-gradient(145deg,#b9b9c4,#4a4a56)}
+.home .hint{position:absolute;bottom:34px;left:0;right:0;text-align:center;font-size:11px;color:#7f8a9c}
+.home .hint .green{color:#43d17c}
+
+/* apps */
+.apppane{background:#0f1117;color:#fff;padding:14px 16px;flex-direction:column;overflow:auto;gap:10px}
+.apppane .head{display:flex;align-items:center;gap:8px;flex:none}
+.apppane .head .backbtn{border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;border-radius:99px;padding:5px 12px;font-size:12px}
+.apppane .head h3{margin:0;font-size:15px}
+.foldnum{font-size:clamp(44px,14vw,76px);font-weight:800;text-align:center;letter-spacing:1px;line-height:1;margin-top:2px;font-variant-numeric:tabular-nums}
+.foldnum small{font-size:15px;font-weight:600;color:var(--dim);margin-left:4px}
+.foldstatus{text-align:center;font-size:12.5px;color:#ffcf6b;min-height:20px;padding:0 6px}
+.foldbar{height:8px;border-radius:99px;background:rgba(255,255,255,.10);overflow:hidden}
+.foldbar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#43d17c,#5b8cff,#ff8a3d);transition:width .2s}
+.foldbtns{display:flex;gap:8px;flex:none}
+.foldbtns button{flex:1;border:1px solid var(--line);background:rgba(255,255,255,.07);color:#fff;border-radius:12px;padding:10px 6px;font-size:13px}
+.foldbtns button.main{background:linear-gradient(135deg,#ff6f6f,#c81f3a);border-color:transparent;font-weight:700}
+.foldbtns button.on{background:linear-gradient(135deg,#43d17c,#1f8f52);border-color:transparent;font-weight:700}
+.foldtip{font-size:11px;color:var(--dim);line-height:1.6;text-align:center}
+.toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:rgba(20,20,26,.94);border:1px solid var(--line);border-radius:12px;padding:9px 14px;font-size:12.5px;color:#fff;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap;animation:pop .25s ease}
+@keyframes pop{from{opacity:0;transform:translate(-50%,6px)}}
+
+.about .big{font-size:20px;font-weight:800}
+.about p{font-size:12px;color:var(--dim);line-height:1.7;margin:4px 0 0}
+
+/* dual */
+.dual{flex-direction:row;background:#090b10}
+.dual .cell{flex:1;min-width:0;padding:12px 10px;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center}
+.dual .cell+.cell{border-left:1px solid rgba(255,255,255,.08)}
+.dual .cell .big{font-size:clamp(22px,6vw,32px);font-weight:800}
+.dual .cell .lbl{font-size:11px;color:var(--dim)}
+.dual .cell button{border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;border-radius:99px;padding:7px 14px;font-size:12px}
+.dual .cell button.main{background:linear-gradient(135deg,#4ec6ff,#1f5fd6);border-color:transparent;font-weight:700}
+
+/* controls */
+.controls{flex:none;display:flex;gap:6px;padding:8px 10px 12px;overflow-x:auto;justify-content:center;flex-wrap:nowrap}
+.controls button{flex:0 0 auto;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#e8e8ee;border-radius:99px;padding:7px 12px;font-size:12px;white-space:nowrap}
+.controls button.on{background:#fff;color:#111;border-color:#fff;font-weight:700}
+.controls button#btnHome{background:rgba(91,140,255,.18);border-color:rgba(91,140,255,.5)}
+
+/* battle overlay */
+.overlay{position:fixed;inset:0;z-index:60;background:#080a10;display:flex;flex-direction:column}
+.gamebar{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:8px;flex:none}
+.gamebar .gtitle{font-weight:800;font-size:14px}
+.gamebar .gtitle small{color:var(--dim);font-weight:500;font-size:10.5px;margin-left:6px}
+.gamebar button{border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;border-radius:99px;padding:6px 12px;font-size:12px}
+.arenaWrap{flex:1;min-height:0;position:relative}
+#arena{position:absolute;inset:0;width:100%;height:100%;display:block}
+.battleInfo{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(12,14,20,.72);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:12px;color:#dfe6f3;white-space:nowrap;z-index:3}
+.battleMsg{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);top:30%;font-size:clamp(20px,7vw,34px);font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.7);z-index:4;pointer-events:none;text-align:center}
+.cards{flex:none;display:flex;gap:8px;padding:8px 10px 0;align-items:stretch}
+.card{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+.card .cname{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .dot{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:inset -2px -2px 3px rgba(0,0,0,.35)}
+.card .stat{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px}
+.card .stat b{color:#fff;font-weight:600}
+.hpbar{height:6px;border-radius:99px;background:rgba(255,255,255,.10);overflow:hidden;margin-top:6px}
+.hpbar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#43d17c,#a4e34a);transition:width .15s}
+.vs{flex:0 0 auto;align-self:center;font-weight:900;color:#7d8597;font-size:13px}
+.gameActions{flex:none;display:flex;gap:8px;padding:8px 10px 14px}
+.gameActions button{flex:1;border:1px solid var(--line);background:rgba(255,255,255,.07);color:#fff;border-radius:12px;padding:11px 8px;font-size:13.5px}
+.gameActions button.primary{background:linear-gradient(135deg,#4ec6ff,#1f5fd6);border-color:transparent;font-weight:800}
+.gameActions button:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">iPhone Duo 模拟器<small>粉丝复刻</small></div>
+    <div class="sub">折叠屏 · 小球对战</div>
+  </div>
+  <div class="stage" id="stage">
+    <div class="device" id="device">
+      <div class="screen" id="screen">
+        <!-- boot -->
+        <div class="pane boot" id="paneBoot">
+          <svg class="hello" viewBox="0 0 520 200" aria-label="hello">
+            <defs>
+              <linearGradient id="hg" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#2f7bff"/><stop offset=".55" stop-color="#6a5cff"/><stop offset="1" stop-color="#b44dff"/>
+              </linearGradient>
+            </defs>
+            <text x="260" y="150" text-anchor="middle" fill="none" stroke="url(#hg)" stroke-width="7"
+              stroke-linecap="round" stroke-linejoin="round" font-size="150" font-style="italic" font-weight="700"
+              font-family="'Segoe Script','Brush Script MT','Comic Sans MS',cursive">hello</text>
+          </svg>
+          <div class="tagline">iPhone Duo · 5.4" 外屏 ⇄ 7.6" 折叠内屏</div>
+          <div class="swipe" id="swipeHint">向上轻扫以打开</div>
+          <div class="hbar"></div>
+        </div>
+        <!-- home -->
+        <div class="pane home hidden" id="paneHome">
+          <div class="clock"><b id="clockTime">--:--</b><span id="clockDate">—</span></div>
+          <div class="apps">
+            <button class="app" data-app="fold"><span class="ico fold">🌀</span>折叠实验室</button>
+            <button class="app" data-app="battle"><span class="ico battle">🟠</span>小球对战</button>
+            <button class="app" data-app="about"><span class="ico about">ℹ️</span>关于本品</button>
+          </div>
+          <div class="hint">已折叠 <b id="homeFolds" style="color:#fff">0</b> 次 · 关机即可恢复出厂 <span class="green">状态良好</span></div>
+          <div class="hbar light"></div>
+        </div>
+        <!-- fold lab -->
+        <div class="pane apppane hidden" id="paneFold">
+          <div class="head"><button class="backbtn" data-home="1">‹ 主屏幕</button><h3>折叠实验室</h3></div>
+          <div class="foldnum" id="foldCount">0<small>次</small></div>
+          <div class="foldstatus" id="foldStatus">出厂合格：铰链咬合均匀，像素全亮。</div>
+          <div class="foldbar"><i id="foldProgress"></i></div>
+          <div class="foldbtns">
+            <button id="btnFold1" class="main">折一下</button>
+            <button id="btnFold10">狂折 ×10</button>
+            <button id="btnFoldAuto">自动狂折</button>
+          </div>
+          <div class="foldtip">目标：20 万次狂折里程碑。折得越多，铰链状态越离谱——图一乐，别当真。</div>
+          <div class="foldtip" id="foldMilestone" style="color:#5b8cff"></div>
+        </div>
+        <!-- about -->
+        <div class="pane apppane about hidden" id="paneAbout">
+          <div class="head"><button class="backbtn" data-home="1">‹ 主屏幕</button><h3>关于本品</h3></div>
+          <div class="big">iPhone Duo</div>
+          <p>模拟折叠屏手机：5.4" 外屏 ⇄ 7.6" 折叠内屏，展开可双开应用。<br>
+          灵感来自 B 站 Toy「iPhone Duo 模拟器」（作者：蛮古月子）<br>
+          <a href="https://www.bilibili.com/toy/iphone-duo-sim/index.html" target="_blank" rel="noopener" style="color:#7aa8ff">原版体验入口 ↗</a></p>
+          <p>本页是粉丝向复刻，非官方，也未使用其素材；「折叠实验室」与「小球对战」为本页额外加的小玩法。</p>
+        </div>
+        <!-- dual -->
+        <div class="pane dual hidden" id="paneDual">
+          <div class="cell">
+            <div class="big" id="dualFolds">0</div>
+            <div class="lbl">折叠实验室 · 已折叠</div>
+            <button id="dualFold">折一下</button>
+          </div>
+          <div class="cell">
+            <div class="big" id="dualScore">0 : 0</div>
+            <div class="lbl">小球对战 · 战绩</div>
+            <button id="dualBattle" class="main">开一局</button>
+          </div>
+        </div>
+      </div>
+      <div class="backface hidden" id="backface">
+        <div class="hinge"></div>
+        <div class="module"><i></i><i></i><i></i></div>
+        <div class="backtext">iPhone Duo · 折叠机身</div>
+      </div>
+    </div>
+  </div>
+  <div class="controls">
+    <button data-mode="expand" class="on">展开屏</button>
+    <button data-mode="single">单屏</button>
+    <button data-mode="dual">双开</button>
+    <button data-mode="back">看机身</button>
+    <button id="btnBack">返回</button>
+    <button id="btnHome">主屏幕</button>
+  </div>
+</div>
+
+<!-- battle overlay -->
+<div class="overlay hidden" id="game">
+  <div class="gamebar">
+    <button id="gameClose">✕ 关闭</button>
+    <div class="gtitle">小球对战<small>电子斗蛐蛐</small></div>
+    <button id="gameSpeed">1×</button>
+  </div>
+  <div class="arenaWrap" id="arenaWrap">
+    <canvas id="arena"></canvas>
+    <div class="battleInfo" id="battleInfo">抽卡中…</div>
+    <div class="battleMsg" id="battleMsg"></div>
+  </div>
+  <div class="cards">
+    <div class="card" id="cardA">
+      <div class="cname"><span class="dot"></span><span class="nm">—</span></div>
+      <div class="stat"><span>生命 <b class="hp">—</b></span><span>攻击 <b class="atk">—</b></span><span>速度 <b class="spd">—</b></span></div>
+      <div class="hpbar"><i></i></div>
+    </div>
+    <div class="vs">VS</div>
+    <div class="card" id="cardB">
+      <div class="cname"><span class="dot"></span><span class="nm">—</span></div>
+      <div class="stat"><span>生命 <b class="hp">—</b></span><span>攻击 <b class="atk">—</b></span><span>速度 <b class="spd">—</b></span></div>
+      <div class="hpbar"><i></i></div>
+    </div>
+  </div>
+  <div class="gameActions">
+    <button id="btnReroll">重新抽卡</button>
+    <button id="btnFight" class="primary">开战</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+  var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+  var rnd = function (a, b) { return a + Math.random() * (b - a); };
+
+  /* ================= device state ================= */
+  var state = { mode: 'expand', open: 1, screen: 'boot', folds: 0, auto: false, sound: true, wins: [0, 0] };
+  var stageEl = $('#stage'), device = $('#device');
+  var panes = { boot: $('#paneBoot'), home: $('#paneHome'), fold: $('#paneFold'), about: $('#paneAbout'), dual: $('#paneDual') };
+  var backface = $('#backface');
+
+  try {
+    var sf = parseInt(localStorage.getItem('duo_folds') || '0', 10);
+    if (sf > 0) state.folds = sf;
+  } catch (e) {}
+
+  function layoutDevice() {
+    var r = stageEl.getBoundingClientRect();
+    var availW = Math.max(160, r.width - 16), availH = Math.max(240, r.height - 12);
+    var t = state.open;
+    var singleW = Math.min(availW * 0.80, 320), singleH = availH;
+    var expandW = Math.min(availW, 820), expandH = Math.min(availH, 560);
+    // 小屏时展开比例别太扁
+    var w = singleW + (expandW - singleW) * t;
+    var h = singleH + (expandH - singleH) * t;
+    device.style.width = Math.round(w) + 'px';
+    device.style.height = Math.round(h) + 'px';
+    device.style.borderRadius = Math.round(42 - 8 * t) + 'px';
+  }
+
+  function render() {
+    Object.keys(panes).forEach(function (k) { panes[k].classList.toggle('hidden', k !== state.screen); });
+    var isBack = state.mode === 'back';
+    device.classList.toggle('flip', isBack);
+    backface.classList.toggle('hidden', !isBack);
+    $('#screen').style.visibility = isBack ? 'hidden' : 'visible';
+    $$('.controls button[data-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === state.mode); });
+    $('#homeFolds').textContent = String(state.folds);
+    $('#foldCount').innerHTML = state.folds + '<small>次</small>';
+    $('#dualFolds').textContent = String(state.folds);
+    $('#dualScore').textContent = state.wins[0] + ' : ' + state.wins[1];
+    renderFold();
+    layoutDevice();
+  }
+
+  function toast(text) {
+    var el = document.createElement('div');
+    el.className = 'toast'; el.textContent = text;
+    device.appendChild(el);
+    setTimeout(function () { el.remove(); }, 1800);
+  }
+
+  /* ================= fold lab ================= */
+  var STAGES = [
+    { n: 0, t: '出厂合格：铰链咬合均匀，像素全亮。' },
+    { n: 10, t: '中缝起皱：偏光层出现一道浅沟，斜光下可见。' },
+    { n: 100, t: '铰链干磨：轴套升温，转轴发出金属涩响。' },
+    { n: 1000, t: '热保护告警：触控层热漂移，出现短暂的幽灵触点。' },
+    { n: 10000, t: '玻璃临界：盖板星裂，排线触点偶发电弧。' },
+    { n: 50000, t: '屏幕分家：中缝脱胶，两半屏幕申请各自保修。' },
+    { n: 200000, t: '传家宝级铰链：每天十折，整整一年。' }
+  ];
+  function stageText(n) {
+    var s = STAGES[0];
+    STAGES.forEach(function (x) { if (n >= x.n) s = x; });
+    return s.t;
+  }
+  function renderFold() {
+    $('#foldStatus').textContent = stageText(state.folds);
+    $('#foldProgress').style.width = clamp(state.folds / 200000 * 100, 0, 100) + '%';
+    $('#foldMilestone').textContent = state.folds >= 200000 ? '已达成 20 万次狂折里程碑！' : '距 20 万次里程碑还差 ' + (200000 - state.folds) + ' 次';
+  }
+  var clickCtx = null;
+  function click() {
+    if (!state.sound) return;
+    try {
+      if (!clickCtx) clickCtx = new (window.AudioContext || window.webkitAudioContext)();
+      var o = clickCtx.createOscillator(), g = clickCtx.createGain();
+      o.type = 'square'; o.frequency.value = 220 + Math.random() * 120;
+      g.gain.value = 0.03;
+      o.connect(g); g.connect(clickCtx.destination); o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, clickCtx.currentTime + 0.06);
+      o.stop(clickCtx.currentTime + 0.07);
+    } catch (e) {}
+  }
+  function addFolds(n) {
+    var before = Math.floor(state.folds / 200000);
+    state.folds += n;
+    click();
+    try { localStorage.setItem('duo_folds', String(state.folds)); } catch (e) {}
+    if (state.folds >= 200000 && before < 1) toast('🎉 已达成 20 万次狂折！');
+    render();
+  }
+  var autoTimer = null;
+  function toggleAuto() {
+    state.auto = !state.auto;
+    var btn = $('#btnFoldAuto');
+    btn.classList.toggle('on', state.auto);
+    btn.textContent = state.auto ? '停止狂折' : '自动狂折';
+    if (state.auto) {
+      autoTimer = setInterval(function () { addFolds(10); }, 70);
+    } else {
+      clearInterval(autoTimer); autoTimer = null;
+    }
+  }
+  $('#btnFold1').addEventListener('click', function () { addFolds(1); });
+  $('#btnFold10').addEventListener('click', function () { addFolds(10); });
+  $('#btnFoldAuto').addEventListener('click', toggleAuto);
+  $('#dualFold').addEventListener('click', function () { addFolds(1); });
+
+  /* ================= navigation ================= */
+  function go(screen) { state.screen = screen; render(); }
+  function setMode(mode) {
+    state.mode = mode;
+    if (mode === 'back') { render(); return; }
+    if (mode === 'single') state.open = 0;
+    else state.open = 1;
+    if (mode === 'dual') state.screen = 'dual';
+    render();
+  }
+  $$('.controls button[data-mode]').forEach(function (b) {
+    b.addEventListener('click', function () { setMode(b.dataset.mode); });
+  });
+  $('#btnHome').addEventListener('click', function () {
+    if (state.mode === 'back') { state.mode = 'expand'; state.open = 1; }
+    state.screen = 'home'; render();
+  });
+  $('#btnBack').addEventListener('click', function () {
+    if (state.mode === 'back') { state.mode = 'expand'; state.open = 1; render(); return; }
+    if (state.screen === 'fold' || state.screen === 'about' || state.screen === 'dual') { state.screen = 'home'; render(); return; }
+    if (state.screen === 'home') { state.screen = 'boot'; render(); }
+  });
+  $$('.app').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var app = b.dataset.app;
+      if (app === 'battle') { openGame(); return; }
+      go(app === 'fold' ? 'fold' : 'about');
+    });
+  });
+  $$('[data-home]').forEach(function (b) { b.addEventListener('click', function () { go('home'); }); });
+  $('#dualBattle').addEventListener('click', openGame);
+
+  // boot swipe up
+  var bootEl = $('#paneBoot'), swipeStart = null;
+  bootEl.addEventListener('pointerdown', function (e) { swipeStart = { y: e.clientY, t: Date.now() }; });
+  bootEl.addEventListener('pointerup', function (e) {
+    if (!swipeStart) return;
+    var dy = swipeStart.y - e.clientY;
+    swipeStart = null;
+    if (dy > 24) { go('home'); }
+  });
+  bootEl.addEventListener('click', function () { if (state.screen === 'boot') go('home'); });
+  document.addEventListener('keydown', function (e) {
+    if (state.screen === 'boot' && (e.key === 'ArrowUp' || e.key === 'Enter')) go('home');
+    if (e.key === 'Escape') { if (!$('#game').classList.contains('hidden')) closeGame(); }
+  });
+
+  // clock
+  function tick() {
+    var d = new Date();
+    $('#clockTime').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    $('#clockDate').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + '日一二三四五六'[d.getDay()];
+  }
+  tick(); setInterval(tick, 15000);
+
+  /* ================= ball battle ================= */
+  var BOX = {
+    water: { name: '爆浆水球', color: '#35c3ff', color2: '#0c74c9', hp: [145, 190], atk: [6, 10], spd: [62, 86], r: 1.18 },
+    steel: { name: '钨钢球', color: '#9aa6b6', color2: '#3a4552', hp: [125, 155], atk: [14, 20], spd: [64, 88], r: 1.05 },
+    bounce: { name: '高弹球', color: '#ff9138', color2: '#c9530a', hp: [95, 122], atk: [9, 13], spd: [120, 150], r: 0.92 },
+    bean: { name: '红小豆', color: '#ff5d73', color2: '#b71c3a', hp: [110, 140], atk: [10, 14], spd: [88, 112], r: 0.88 },
+    volt: { name: '电光球', color: '#ffe14d', color2: '#c99a00', hp: [88, 112], atk: [11, 15], spd: [130, 160], r: 0.80 },
+    tofu: { name: '豆腐球', color: '#f5f1e6', color2: '#b9b19d', hp: [70, 95], atk: [13, 18], spd: [105, 135], r: 0.95 },
+    gold: { name: '金蛋球', color: '#ffd257', color2: '#b98208', hp: [120, 150], atk: [7, 10], spd: [80, 100], r: 1.0 }
+  };
+  var game = { open: false, running: false, over: false, speed: 1, fighters: [], particles: [], shake: 0, pairCd: 0, last: 0, raf: 0, msgT: 0 };
+
+  var canvas = $('#arena'), ctx = canvas.getContext('2d');
+  var arenaWrap = $('#arenaWrap');
+  var CW = 0, CH = 0;
+
+  function resizeCanvas() {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var r = arenaWrap.getBoundingClientRect();
+    CW = Math.max(200, r.width); CH = Math.max(160, r.height);
+    canvas.width = Math.round(CW * dpr); canvas.height = Math.round(CH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function makeFighter(side, key) {
+    var k = key || pick(Object.keys(BOX));
+    var t = BOX[k];
+    var hp = Math.round(rnd(t.hp[0], t.hp[1]));
+    return {
+      side: side, key: k, t: t,
+      name: t.name + (Math.random() < 0.35 ? ' · ' + pick(['铁蛋', '小胖', '闪电', '暴风', '软糖', '煤球']) : ''),
+      maxHp: hp, hp: hp, atk: Math.round(rnd(t.atk[0], t.atk[1])), spd: Math.round(rnd(t.spd[0], t.spd[1])),
+      r: t.r * rnd(0.92, 1.08), x: 0, y: 0, vx: 0, vy: 0, rad: 0, cd: 0, wob: 0, hit: 0
+    };
+  }
+
+  function spawnPositions() {
+    var f = game.fighters;
+    if (f.length < 2) return;
+    f[0].x = CW * 0.25; f[0].y = CH * 0.5;
+    f[1].x = CW * 0.75; f[1].y = CH * 0.5;
+    f.forEach(function (b) { b.vx = rnd(-1, 1) * 60; b.vy = rnd(-1, 1) * 60; b.cd = 0; b.hit = 0; });
+  }
+
+  function setMsg(m) {
+    var el = $('#battleMsg');
+    el.textContent = m || '';
+  }
+
+  function renderCards() {
+    ['A', 'B'].forEach(function (side, i) {
+      var b = game.fighters[i]; if (!b) return;
+      var card = $('#card' + side);
+      card.querySelector('.dot').style.background = b.t.color;
+      card.querySelector('.nm').textContent = b.name;
+      card.querySelector('.hp').textContent = Math.max(0, Math.round(b.hp)) + '/' + b.maxHp;
+      card.querySelector('.atk').textContent = b.atk;
+      card.querySelector('.spd').textContent = b.spd;
+      card.querySelector('.hpbar i').style.width = clamp(b.hp / b.maxHp * 100, 0, 100) + '%';
+    });
+  }
+
+  function newRound() {
+    game.running = false; game.over = false;
+    var keys = Object.keys(BOX);
+    var k1 = pick(keys);
+    var k2 = pick(keys.filter(function (k) { return k !== k1; }));
+    game.fighters = [makeFighter(0, k1), makeFighter(1, k2)];
+    game.particles = [];
+    game.shake = 0; game.pairCd = 0;
+    setMsg('');
+    resizeCanvas();
+    spawnPositions();
+    $('#btnFight').textContent = '开战';
+    $('#btnFight').disabled = false;
+    $('#btnReroll').disabled = false;
+    $('#battleInfo').textContent = '红方 vs 蓝方 · 点「开战」';
+    renderCards();
+    draw();
+  }
+
+  function startBattle() {
+    if (game.running || !game.fighters.length) return;
+    if (game.fighters[0].hp <= 0 || game.fighters[1].hp <= 0) { newRound(); }
+    game.running = true; game.over = false;
+    game.last = performance.now();
+    setMsg('');
+    $('#btnFight').textContent = '战斗中…';
+    $('#btnFight').disabled = true;
+    $('#btnReroll').disabled = true;
+    $('#battleInfo').textContent = '战斗中 · 小球自动寻敌';
+    game.raf = requestAnimationFrame(loop);
+  }
+
+  function finishBattle(winner) {
+    game.running = false; game.over = true;
+    var side = winner.side;
+    state.wins[side] += 1;
+    setMsg(winner.name + ' 获胜！');
+    $('#battleInfo').textContent = '战绩 红 ' + state.wins[0] + ' : ' + state.wins[1] + ' 蓝';
+    $('#btnFight').textContent = '再来一局';
+    $('#btnFight').disabled = false;
+    $('#btnReroll').disabled = false;
+    render(); // dual score
+    renderCards();
+  }
+
+  function impact(a, b) {
+    // a、b 互相伤害
+    var da = Math.max(1, Math.round(b.atk * rnd(0.85, 1.15)));
+    var db = Math.max(1, Math.round(a.atk * rnd(0.85, 1.15)));
+    a.hp -= da; b.hp -= db;
+    a.hit = 1; b.hit = 1;
+    for (var i = 0; i < 10; i++) {
+      game.particles.push({
+        x: (a.x + b.x) / 2 + rnd(-8, 8), y: (a.y + b.y) / 2 + rnd(-8, 8),
+        vx: rnd(-160, 160), vy: rnd(-160, 160), life: rnd(0.25, 0.5), color: i % 2 ? a.t.color : b.t.color, r: rnd(2, 4)
+      });
+    }
+    game.shake = 7;
+    renderCards();
+    if (a.hp <= 0 || b.hp <= 0) {
+      // 同时归零：血多者算赢
+      var winner;
+      if (a.hp <= 0 && b.hp <= 0) winner = (a.hp === b.hp) ? (Math.random() < 0.5 ? a : b) : (a.hp > b.hp ? a : b);
+      else winner = a.hp <= 0 ? b : a;
+      finishBattle(winner);
+    }
+  }
+
+  function loop(ts) {
+    if (!game.running) return;
+    var dt = Math.min(0.034, (ts - game.last) / 1000) * game.speed;
+    game.last = ts;
+    update(dt);
+    draw();
+    game.raf = requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    var f = game.fighters; if (f.length < 2) return;
+    var a = f[0], b = f[1];
+    game.pairCd = Math.max(0, game.pairCd - dt);
+    [a, b].forEach(function (ball, i) {
+      var other = f[1 - i];
+      ball.rad = ball.r * Math.min(CW, CH) * 0.085;
+      var dx = other.x - ball.x, dy = other.y - ball.y;
+      var d = Math.hypot(dx, dy) || 1;
+      var base = Math.min(CW, CH);
+      var acc = base * 0.85;
+      // 轻微摆动，避免直线对撞太单调
+      var nx = dx / d, ny = dy / d;
+      var px = -ny, py = nx;
+      var wob = Math.sin(ts_hack(ball) * 2.2) * 0.35;
+      ball.vx += (nx + px * wob) * acc * dt;
+      ball.vy += (ny + py * wob) * acc * dt;
+      var maxV = ball.spd * base / 520;
+      var sp = Math.hypot(ball.vx, ball.vy) || 1;
+      if (sp > maxV) { ball.vx = ball.vx / sp * maxV; ball.vy = ball.vy / sp * maxV; }
+      if (sp < maxV * 0.45) { ball.vx *= 1.02; ball.vy *= 1.02; }
+      ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+      var lo = ball.rad + 4;
+      if (ball.x < lo) { ball.x = lo; ball.vx = Math.abs(ball.vx); }
+      if (ball.x > CW - lo) { ball.x = CW - lo; ball.vx = -Math.abs(ball.vx); }
+      if (ball.y < lo) { ball.y = lo; ball.vy = Math.abs(ball.vy); }
+      if (ball.y > CH - lo) { ball.y = CH - lo; ball.vy = -Math.abs(ball.vy); }
+      ball.cd = Math.max(0, ball.cd - dt);
+      ball.hit = Math.max(0, ball.hit - dt * 5);
+    });
+    // 碰撞
+    var dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, minD = a.rad + b.rad;
+    if (d < minD) {
+      var nx = dx / d, ny = dy / d, ov = (minD - d) / 2;
+      a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+      var p1 = a.vx * nx + a.vy * ny, p2 = b.vx * nx + b.vy * ny;
+      if (p1 - p2 < 0) {
+        var m1 = a.rad * a.rad, m2 = b.rad * b.rad;
+        a.vx += nx * (p2 - p1) * 2 * m2 / (m1 + m2); a.vy += ny * (p2 - p1) * 2 * m2 / (m1 + m2);
+        b.vx -= nx * (p2 - p1) * 2 * m1 / (m1 + m2); b.vy -= ny * (p2 - p1) * 2 * m1 / (m1 + m2);
+      }
+      if (game.pairCd <= 0 && a.hp > 0 && b.hp > 0) {
+        game.pairCd = 0.38;
+        impact(a, b);
+      }
+    }
+    // particles
+    for (var i = game.particles.length - 1; i >= 0; i--) {
+      var p = game.particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
+      p.life -= dt; p.r *= 0.97;
+      if (p.life <= 0) game.particles.splice(i, 1);
+    }
+    game.shake = Math.max(0, game.shake - dt * 30);
+  }
+  var _ts = 0;
+  function ts_hack(ball) { return _ts += 0; }
+  function wobble(ball) { return 0; }
+
+  function draw() {
+    ctx.clearRect(0, 0, CW, CH);
+    // 背景
+    var g = ctx.createLinearGradient(0, 0, 0, CH);
+    g.addColorStop(0, '#101827'); g.addColorStop(0.55, '#0a0d16'); g.addColorStop(1, '#070910');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
+    // 网格
+    ctx.strokeStyle = 'rgba(120,160,230,.07)'; ctx.lineWidth = 1;
+    for (var x = 30; x < CW; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, CH); ctx.stroke(); }
+    for (var y = 30; y < CH; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(CW, y); ctx.stroke(); }
+    // 中线
+    ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.moveTo(CW / 2, 0); ctx.lineTo(CW / 2, CH); ctx.stroke(); ctx.setLineDash([]);
+
+    if (game.shake > 0) { ctx.save(); ctx.translate(rnd(-1, 1) * game.shake, rnd(-1, 1) * game.shake); }
+    game.fighters.forEach(function (b) {
+      if (!b) return;
+      var r = b.rad || b.r * Math.min(CW, CH) * 0.085;
+      // 阴影
+      ctx.beginPath(); ctx.ellipse(b.x, b.y + r * 0.82, r * 0.85, r * 0.3, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+      // 光晕
+      ctx.beginPath(); ctx.arc(b.x, b.y, r * 1.35, 0, Math.PI * 2);
+      ctx.fillStyle = b.t.color + '22'; ctx.fill();
+      // 球体
+      var gr = ctx.createRadialGradient(b.x - r * .35, b.y - r * .4, r * .1, b.x, b.y, r * 1.05);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(.25, b.t.color); gr.addColorStop(1, b.t.color2);
+      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
+      if (b.hit > 0) { ctx.beginPath(); ctx.arc(b.x, b.y, r + 3, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,' + b.hit + ')'; ctx.lineWidth = 3; ctx.stroke(); }
+      // 眼睛
+      var ex = r * .32, ey = -r * .12, er = Math.max(2, r * .13);
+      ctx.fillStyle = '#0a0a0c';
+      ctx.beginPath(); ctx.arc(b.x - ex, b.y + ey, er, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(b.x + ex, b.y + ey, er, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(b.x - ex - er * .3, b.y + ey - er * .3, er * .35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(b.x + ex - er * .3, b.y + ey - er * .3, er * .35, 0, Math.PI * 2); ctx.fill();
+      // 嘴
+      ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = Math.max(1.5, r * .05);
+      ctx.beginPath(); ctx.arc(b.x, b.y + r * .25, r * .22, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      // 名字
+      ctx.font = '600 ' + Math.max(11, Math.min(15, r * .42)) + 'px system-ui,sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillStyle = 'rgba(255,255,255,.88)';
+      ctx.fillText(b.name, clamp(b.x, 60, CW - 60), b.y - r - 10);
+      // 血条
+      var bw = Math.max(64, r * 2.1), bh = Math.max(5, r * .12), bx = clamp(b.x - bw / 2, 10, CW - bw - 10), by = b.y - r - 24;
+      ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(bx, by, bw, bh);
+      var ratio = clamp(b.hp / b.maxHp, 0, 1);
+      ctx.fillStyle = ratio > .5 ? '#4fd67e' : ratio > .25 ? '#f2c14e' : '#ff5b5b';
+      ctx.fillRect(bx, by, bw * ratio, bh);
+      // 数值
+      ctx.font = '600 11px system-ui,sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      ctx.fillText(Math.max(0, Math.round(b.hp)) + '/' + b.maxHp, clamp(b.x, 60, CW - 60), by - 4);
+    });
+    game.particles.forEach(function (p) {
+      ctx.globalAlpha = clamp(p.life * 2.5, 0, 1);
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color; ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+    if (game.shake > 0) ctx.restore();
+  }
+
+  function openGame() {
+    $('#game').classList.remove('hidden');
+    game.open = true;
+    resizeCanvas();
+    newRound();
+  }
+  function closeGame() {
+    game.running = false; game.open = false;
+    if (game.raf) cancelAnimationFrame(game.raf);
+    $('#game').classList.add('hidden');
+    render();
+  }
+  $('#gameClose').addEventListener('click', closeGame);
+  $('#btnFight').addEventListener('click', function () {
+    if (game.over || game.fighters.some(function (b) { return b.hp <= 0; })) { newRound(); }
+    startBattle();
+  });
+  $('#btnReroll').addEventListener('click', function () { if (!game.running) newRound(); });
+  $('#gameSpeed').addEventListener('click', function () {
+    game.speed = game.speed === 1 ? 2 : 1;
+    $('#gameSpeed').textContent = game.speed + '×';
+  });
+  window.addEventListener('resize', function () {
+    layoutDevice();
+    if (game.open) { resizeCanvas(); }
+    if (!game.running) draw();
+  });
+
+  /* ================= init ================= */
+  layoutDevice();
+  render();
+  renderCards();
+})();
+</script>
+</body>
+</html>

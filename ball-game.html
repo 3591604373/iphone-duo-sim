@@ -1,0 +1,3267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>小球对战 · 老木师</title>
+<style>
+
+    /* ===== 小球对战：页面自己的样式全部内联；黑白线条跟站点一致，深色模式单独覆盖 ===== */
+    :root {
+        --bw-paper: #ffffff;
+        --bw-ink: #000000;
+        --bw-muted: #666666;
+        --bw-line: #000000;
+        --bw-soft: #f5f5f5;
+        --bw-light: #cccccc;
+        --bw-arena: #08090b;
+        --bw-arena-paper: #121214;
+        --bw-arena-line: #e9e9e9;
+        --bw-arena-muted: #bdbdbd;
+        --bw-radius: 10px;
+        --bw-radius-sm: 4px;
+        --bw-font: Arial, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+        --bw-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+        --bw-dur: 180ms;
+        /* 前缀小标在纸面上的颜色（擂台里那套颜色在白底上太浅；深色模式换成浅一档的） */
+        --bw-pre-leech: #c8102e;
+        --bw-pre-split: #1f6fd0;
+        --bw-pre-poison: #1e7d32;
+        /* 站点公共组件（底部导航的分类面板等，见 css/nav-common.css）直接读下面这几个变量、没写回退值，
+           它们原本定义在 styles.css 里；本页不引 styles.css，所以自己补上，并跟着本页的黑白 token 走 */
+        --bg: var(--bw-paper);
+        --fg: var(--bw-ink);
+        --muted: var(--bw-muted);
+        --border: var(--bw-line);
+        --light-border: var(--bw-light);
+        --hover-bg: var(--bw-soft);
+    }
+    html.dark {
+        --bw-paper: #1b1b1a;
+        --bw-ink: #e8e8e4;
+        --bw-muted: #a3a39d;
+        --bw-line: #333333;
+        --bw-soft: #242423;
+        --bw-light: #444443;
+        --bw-pre-leech: #ff8a80;
+        --bw-pre-split: #8cc4ff;
+        --bw-pre-poison: #8ce89a;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        background: var(--bw-paper);
+        color: var(--bw-ink);
+        font: 16px/1.6 var(--bw-font);
+        padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));   /* 让出底部导航 */
+        -webkit-text-size-adjust: 100%;
+    }
+    button { font: inherit; color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    button:focus-visible { outline: 2px solid var(--bw-ink); outline-offset: 2px; }
+    .bw { max-width: 1180px; margin: 0 auto; padding: 20px 16px 32px; }
+
+    /* ---- 页头 ---- */
+    .bw-head { text-align: center; border-bottom: 2px solid var(--bw-line); padding-bottom: 14px; margin-bottom: 20px; }
+    .bw-head h1 { font-size: 2rem; line-height: 1.2; letter-spacing: 0.06em; margin: 0 0 6px; }
+    .bw-head p { margin: 0; color: var(--bw-muted); font-size: 0.88rem; }
+
+    /* ---- 两栏：左擂台，右选球 ---- */
+    .bw-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    .bw-col { display: grid; gap: 16px; min-width: 0; }
+    @media (min-width: 1000px) {
+        .bw-grid { grid-template-columns: minmax(0, 23fr) minmax(0, 17fr); }
+        .bw-col.stage-col { position: sticky; top: 16px; }
+    }
+
+    /* ---- 擂台（黑底卡片） ----
+       单栏（手机）时战报行和操作按钮排在擂台上方：站点右侧那一列固定悬浮按钮在屏幕下半段，
+       按钮放在擂台下面会被盖住。宽屏两栏时用 order 换回「擂台在上、按钮在下」。
+       DOM 顺序就是单栏的视觉顺序；order 规则要写在上面那几条之后才生效。 */
+    .bw-stage {
+        display: flex; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; scroll-margin-top: 12px;
+        background: var(--bw-arena); color: #ffffff; border: 2px solid var(--bw-line); border-radius: var(--bw-radius); padding: 14px 14px 12px;
+    }
+    .bw-stage > .bw-vs { order: 1; }
+    .bw-stage > .bw-status { order: 2; margin: 0 0 8px; }
+    .bw-stage > .bw-ctrl { order: 3; margin: 0 0 12px; }
+    .bw-stage > .bw-canvas-wrap { order: 4; }
+    .bw-stage > .bw-bars { order: 5; }
+    .bw-stage > .bw-log { order: 6; }
+    @media (min-width: 1000px) {
+        .bw-stage { max-width: none; }
+        .bw-stage > .bw-vs { order: 1; }
+        .bw-stage > .bw-canvas-wrap { order: 2; }
+        .bw-stage > .bw-bars { order: 3; }
+        .bw-stage > .bw-status { order: 4; margin: 0 0 10px; }
+        .bw-stage > .bw-ctrl { order: 5; margin: 0; }
+        .bw-stage > .bw-log { order: 6; }
+        /* 左栏是吸附的：擂台按视口高度限高，整张卡片（含底部按钮）才放得进一屏、不被底部导航挡住 */
+        .bw-canvas-wrap { width: min(100%, calc(100vh - 330px)); margin: 0 auto; }
+    }
+    .bw-vs { display: flex; justify-content: center; align-items: baseline; gap: 12px; font-weight: bold; font-size: 1.25rem; letter-spacing: 0.06em; margin-bottom: 10px; min-height: 1.6em; }
+    .bw-vs .bw-side { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bw-vs .bw-vs-mark { font-size: 0.78rem; letter-spacing: 0.24em; color: #9a9a9a; }
+    .bw-canvas-wrap { position: relative; }
+    /* 站点右下角有一列固定悬浮按钮（分享 / 搜索 / 🚪 / 主题，right 12~16px、宽 40~44px、z-index 900，是全站安全功能，不能动）。
+       屏幕窄时擂台和血条在它正下方：贴着右墙打的小球、右侧血条的名字都会被挡住，所以这两块右侧让出一条安全区。
+       卡片最大 640px 居中，屏幕宽过 750px 以后悬浮按钮本来就在卡片外面，不用让。卡片本身仍然通栏。 */
+    #bwArena { display: block; width: 100%; aspect-ratio: 1 / 1; border: 3px solid var(--bw-arena-line); background: var(--bw-arena); }
+    @media (max-width: 749px) {
+        .bw-canvas-wrap, .bw-bars { width: calc(100% - 54px); }
+    }
+    .bw-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 6px; }
+    .bw-bar { font: 0.78rem/1.3 var(--bw-mono); color: var(--bw-arena-muted); }
+    .bw-bar .bw-bar-top { display: flex; justify-content: space-between; gap: 8px; }
+    .bw-bar .bw-bar-top i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bw-bar .bw-bar-top b { font-variant-numeric: tabular-nums; color: #ffffff; }
+    .bw-bar.right .bw-bar-top { flex-direction: row-reverse; }
+    .bw-bar-track { height: 8px; margin-top: 4px; border-radius: 999px; background: #262628; border: 1px solid #3a3a3c; overflow: hidden; }
+    .bw-bar-fill { height: 100%; width: 100%; background: #ffffff; transition: width 120ms linear; }
+    .bw-bar.right .bw-bar-fill { margin-left: auto; }
+    .bw-status { display: flex; justify-content: space-between; gap: 12px; font: 0.8rem/1.4 var(--bw-mono); color: var(--bw-arena-muted); margin: 0 0 10px; min-height: 1.4em; }
+    .bw-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bw-status .bw-clock { flex: none; font-variant-numeric: tabular-nums; color: #ffffff; }
+    .bw-ctrl { display: flex; flex-wrap: wrap; gap: 8px; }
+    .bw-ctrl button {
+        flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+        font-size: 0.86rem; font-weight: bold; color: #ffffff; background: var(--bw-arena-paper);
+        border: 1.5px solid var(--bw-arena-line); border-radius: var(--bw-radius-sm); padding: 11px 8px; cursor: pointer;
+        transition: background var(--bw-dur), transform var(--bw-dur), opacity var(--bw-dur);
+    }
+    .bw-ctrl button:hover { background: #1f1f22; }
+    .bw-ctrl button:active { transform: translateY(1px); }
+    .bw-ctrl button:disabled { opacity: 0.35; cursor: default; }
+    .bw-ctrl svg { width: 14px; height: 14px; flex: none; }
+    .bw-log { list-style: none; margin: 12px 0 0; padding: 0; font: 0.74rem/1.7 var(--bw-mono); color: var(--bw-arena-muted); }
+    .bw-log li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bw-log li b { color: #ffffff; font-weight: bold; }
+    .bw-log li em { font-style: normal; color: #6f6f72; margin-right: 6px; }
+
+    /* ---- 结算 ---- */
+    .bw-result { position: absolute; inset: 3px; display: none; align-items: center; justify-content: center; text-align: center; padding: 16px; background: rgba(8, 9, 11, 0.78); }
+    .bw-result.show { display: flex; }
+    .bw-result-inner b { display: block; font-size: 1.6rem; line-height: 1.25; letter-spacing: 0.06em; }
+    .bw-result-inner small { display: block; font: 0.8rem/1.6 var(--bw-mono); color: var(--bw-arena-muted); margin: 4px 0 14px; }
+    .bw-result-inner .bw-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .bw-result-inner button { font-size: 0.86rem; font-weight: bold; padding: 10px 14px; border-radius: var(--bw-radius-sm); cursor: pointer; border: 1.5px solid #ffffff; background: #ffffff; color: #08090b; }
+    .bw-result-inner button.ghost { background: transparent; color: #ffffff; }
+
+    /* ---- 通用卡片 ---- */
+    .bw-card { background: var(--bw-paper); border: 2px solid var(--bw-line); border-radius: var(--bw-radius); padding: 16px; }
+    .bw-card > h2 { font-size: 1.05rem; line-height: 1.3; margin: 0 0 12px; }
+    .bw-card > h2 small { font-weight: normal; color: var(--bw-muted); font-size: 0.78rem; margin-left: 6px; }
+
+    /* ---- 选球 ---- */
+    .bw-slots { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; }
+    .bw-slot {
+        border: 2px dashed var(--bw-light); border-radius: var(--bw-radius); background: var(--bw-paper); color: inherit;
+        padding: 10px 6px; min-height: 124px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        transition: border-color var(--bw-dur), background var(--bw-dur);
+    }
+    .bw-slot.active { border: 2px solid var(--bw-ink); background: var(--bw-soft); }
+    .bw-slot-pos { font-size: 0.68rem; letter-spacing: 0.24em; color: var(--bw-muted); }
+    .bw-slot-name { font-weight: bold; font-size: 0.95rem; line-height: 1.2; }
+    .bw-slot-skill { font-size: 0.72rem; line-height: 1.3; color: var(--bw-muted); text-align: center; }
+    .bw-slot-empty { color: var(--bw-muted); font-size: 0.82rem; line-height: 1.5; }
+    .bw-swap { align-self: center; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--bw-line); background: var(--bw-paper); cursor: pointer; display: grid; place-items: center; transition: background var(--bw-dur), transform var(--bw-dur); }
+    .bw-swap:hover { background: var(--bw-soft); }
+    .bw-swap:active { transform: rotate(180deg); }
+    .bw-swap svg { width: 18px; height: 18px; }
+    .bw-actions { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 12px; }
+    .bw-btn { font-size: 0.95rem; font-weight: bold; border-radius: var(--bw-radius-sm); padding: 13px 12px; cursor: pointer; border: 2px solid var(--bw-ink); transition: transform var(--bw-dur), opacity var(--bw-dur); }
+    .bw-btn.primary { background: var(--bw-ink); color: var(--bw-paper); }
+    .bw-btn.ghost { background: transparent; color: var(--bw-ink); }
+    .bw-btn:active { transform: translateY(1px); }
+    .bw-btn:disabled { opacity: 0.35; cursor: default; }
+
+    /* ---- 前缀：加给当前选中的那一方（点上面的槽位切换） ---- */
+    .bw-pre { margin-top: 12px; padding-top: 12px; border-top: 1.5px solid var(--bw-light); }
+    .bw-pre-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 0.84rem; font-weight: bold; line-height: 1.4; }
+    .bw-pre-head small { font-weight: normal; font-size: 0.72rem; color: var(--bw-muted); }
+    .bw-pre-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .bw-pre-chip { font-size: 0.84rem; font-weight: bold; padding: 8px 4px; border-radius: 999px; border: 1.5px solid var(--bw-light); background: var(--bw-paper); color: var(--bw-ink); cursor: pointer; transition: border-color var(--bw-dur), background var(--bw-dur), color var(--bw-dur); }
+    .bw-pre-chip:hover { border-color: var(--bw-ink); }
+    .bw-pre-chip[aria-pressed="true"] { border-color: var(--bw-ink); background: var(--bw-ink); color: var(--bw-paper); }
+    .bw-pre-desc { margin: 8px 0 0; font-size: 0.78rem; line-height: 1.6; color: var(--bw-muted); }
+    .bw-slot-pre { font-size: 0.68rem; font-weight: bold; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-right: 4px; vertical-align: 1px; }
+
+    /* ---- 图鉴 ---- */
+    .bw-group { font-size: 0.78rem; color: var(--bw-muted); margin: 14px 0 8px; display: flex; align-items: center; gap: 8px; }
+    .bw-group::after { content: ""; flex: 1; height: 1px; background: var(--bw-light); }
+    .bw-group:first-of-type { margin-top: 0; }
+    .bw-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+    .bw-ball {
+        position: relative; border: 1.5px solid var(--bw-light); border-radius: var(--bw-radius); background: var(--bw-paper); padding: 9px 4px 7px; cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; gap: 5px; transition: border-color var(--bw-dur), background var(--bw-dur);
+    }
+    .bw-ball:hover { border-color: var(--bw-ink); }
+    .bw-ball[data-side] { border: 2px solid var(--bw-ink); background: var(--bw-soft); }
+    .bw-ball-name { font-size: 0.74rem; line-height: 1.2; }
+    .bw-pick-tag { position: absolute; top: 4px; left: 4px; font-size: 0.6rem; font-weight: bold; line-height: 1.5; padding: 0 5px; border-radius: 3px; background: var(--bw-ink); color: var(--bw-paper); }
+    /* 技能介绍放在图鉴最上面，而且吸顶：往下翻小球时它一直留在屏幕里，点哪个立刻看哪个，不用再滚到最底下去找 */
+    .bw-codex {
+        position: sticky; top: 8px; z-index: 5; margin: 0 0 14px; padding: 12px; background: var(--bw-paper);
+        border: 1.5px solid var(--bw-light); border-radius: var(--bw-radius-sm);
+        display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: start;
+    }
+    .bw-codex h3 { font-size: 1.05rem; line-height: 1.3; margin: 0; }
+    .bw-role-tag { display: inline-block; font-size: 0.68rem; font-weight: normal; line-height: 1.5; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; color: var(--bw-muted); }
+    .bw-codex .bw-skill-name { font-weight: bold; font-size: 0.84rem; margin: 4px 0 2px; }
+    .bw-codex p { margin: 0; font-size: 0.84rem; line-height: 1.6; }
+    .bw-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .bw-stat { font-size: 0.7rem; line-height: 1.3; color: var(--bw-muted); }
+    /* 属性条可收缩（minmax(0) + flex 点），窄屏不会把页面撑宽；最宽就是 4 个 13px 的点 */
+    .bw-dots { display: flex; gap: 3px; margin-top: 4px; max-width: 61px; }
+    .bw-dots i { flex: 1 1 0; min-width: 0; height: 6px; border-radius: 3px; background: var(--bw-light); }
+    .bw-dots i.on { background: var(--bw-ink); }
+    .bw-codex-hp { font: 0.74rem/1.5 var(--bw-mono); color: var(--bw-muted); margin-top: 8px; }
+
+    .bw-credit { margin-top: 20px; font-size: 0.76rem; line-height: 1.7; color: var(--bw-muted); text-align: center; }
+    @media (max-width: 420px) {
+        .bw-head h1 { font-size: 1.6rem; }
+        .bw-vs { font-size: 1.05rem; }
+        .bw-card { padding: 12px; }
+        .bw-ctrl button { font-size: 0.8rem; padding: 10px 6px; gap: 4px; }
+    }
+    /* ===== 第二版：血条残影 / 竞猜 / 快捷开打 / 入场结算动效 / 悬浮按钮避让 ===== */
+    /* 血条：白条立刻到位，后面拖一条红影慢慢追上来（掉血的余像）；回血时两条一起走。血不到三成白条闪烁。
+       两条都用 scaleX 画——改 width 会每帧触发排版，缩放只在合成层里动 */
+    .bw-bar-track { position: relative; }
+    .bw-bar-fill, .bw-bar-ghost { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; margin: 0; transform-origin: left center; }
+    .bw-bar.right .bw-bar-fill, .bw-bar.right .bw-bar-ghost { transform-origin: right center; }
+    .bw-bar-fill { transition: transform 120ms linear; }
+    .bw-bar-ghost { background: #ff5b5b; opacity: 0.7; transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) 0.25s; }
+    .bw-bar-ghost.follow { transition: none; }
+    .bw-bar.low .bw-bar-fill { animation: bw-low 0.6s steps(2, jump-none) infinite; }
+    @keyframes bw-low { 50% { opacity: 0.45; } }
+
+    /* 竞猜：选好双方、还没开打时浮在擂台下方，押谁赢就直接开打 */
+    .bw-guess { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+    /* 右栏里的卡片各自是网格项：战报行是一整行不换行的字，不让卡片收缩的话它会把版面撑宽（手机上整页被缩小） */
+    .bw-col > * { min-width: 0; }
+    .bw-guess[hidden] { display: none; }
+    .bw-guess-q { font: 0.78rem/1 var(--bw-mono); color: var(--bw-arena-muted); background: rgba(8, 9, 11, 0.72); padding: 6px 9px; border-radius: 4px; }
+    .bw-guess button { pointer-events: auto; font-size: 0.86rem; font-weight: bold; color: #ffffff; background: rgba(8, 9, 11, 0.84); border: 1.5px solid #ffffff; border-radius: 999px; padding: 8px 14px; cursor: pointer; animation: bw-rise 360ms ease-out both; }
+    .bw-guess-b { animation-delay: 90ms; }
+    .bw-guess button:active { transform: translateY(1px); }
+
+    /* 结算层：淡入 + 印章式弹出，按钮依次上来 */
+    .bw-result.show { animation: bw-fade 220ms ease-out; }
+    .bw-result.show .bw-result-inner { animation: bw-pop 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+    .bw-result.show .bw-result-inner button { animation: bw-rise 320ms ease-out both; }
+    .bw-result.show .bw-result-inner button:nth-child(2) { animation-delay: 60ms; }
+    .bw-result.show .bw-result-inner button:nth-child(3) { animation-delay: 120ms; }
+    .bw-result.show .bw-result-inner button:nth-child(4) { animation-delay: 180ms; }
+    .bw-result-inner button:disabled { opacity: 0.35; cursor: default; }
+    .bw-result-inner button[hidden] { display: none; }
+    .bw-guess-out { display: block; font: bold 0.95rem/1.6 var(--bw-font); margin: 0 0 6px; }
+    .bw-guess-out.ok { color: #7dea8c; }
+    .bw-guess-out.no { color: #ff8a80; }
+    .bw-guess-out[hidden] { display: none; }
+    @keyframes bw-fade { from { opacity: 0; } }
+    @keyframes bw-pop { from { transform: scale(0.55); opacity: 0; } }
+    @keyframes bw-rise { from { transform: translateY(10px); opacity: 0; } }
+
+    /* 图鉴：卡片进场轻轻上浮；被选中的那一张弹一下。轨道定宽居中——每行 3 个时，5 个是 3+2、4 个是 3+1，末行居中不显得掉队 */
+    .bw-roster { grid-template-columns: repeat(auto-fill, minmax(78px, 108px)); justify-content: center; }
+    .bw-roster .bw-ball { animation: bw-rise 320ms ease-out both; }
+    .bw-ball[data-side] { animation: bw-pick 280ms cubic-bezier(0.2, 1.5, 0.4, 1); }
+    @keyframes bw-pick { 40% { transform: scale(1.08); } }
+
+    /* 「连胜挑战」独占一行 */
+    .bw-actions > .bw-wide { grid-column: 1 / -1; }
+
+    /* 手机：选好双方后，钉在底部导航上方的开打条——不用从图鉴再翻回上面找按钮 */
+    .bw-quick { display: none; }
+    @media (max-width: 999px) {
+        body.bw-ready .bw-quick { display: block; position: fixed; left: 12px; right: 76px; bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 10px); z-index: 60; }
+        .bw-quick .bw-btn { display: block; width: 100%; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); animation: bw-rise 240ms ease-out; }
+        /* 让出站点右侧那一列悬浮按钮：血条和战报别被压住 */
+        .bw-bars, .bw-log { padding-right: 46px; }
+    }
+    /* 窄屏（悬浮按钮会压到擂台右缘）：整张卡片右侧收一点，擂台和血条都让出那一列 */
+    @media (max-width: 719px) {
+        .bw-stage { padding-right: 42px; }
+        .bw-bars, .bw-log { padding-right: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .bw-bar-ghost, .bw-roster .bw-ball, .bw-ball[data-side], .bw-result.show, .bw-result.show .bw-result-inner, .bw-result.show .bw-result-inner button, .bw-guess button, .bw-quick .bw-btn, .bw-bar.low .bw-bar-fill { animation: none; transition: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .bw-ctrl button, .bw-btn, .bw-swap, .bw-ball, .bw-slot, .bw-bar-fill, .bw-pre-chip { transition: none; }
+    }
+    
+</style>
+</head>
+<body>
+<div class="bw">
+        <header class="bw-head">
+            <h1>小球对战</h1>
+            <p id="bwSub">挑两个小球放进擂台：满场乱飞、碰壁就弹，撞在一起两边都掉血 · 远程有射程、贴脸会被压制</p>
+        </header>
+
+        <div class="bw-grid">
+            <!-- ===== 擂台 ===== -->
+            <div class="bw-col stage-col">
+                <section class="bw-stage" aria-label="对战擂台">
+                    <div class="bw-vs" id="bwVs" aria-live="polite">
+                        <span class="bw-side" id="bwNameA">左方</span>
+                        <span class="bw-vs-mark">VS</span>
+                        <span class="bw-side" id="bwNameB">右方</span>
+                    </div>
+                    <p class="bw-status"><span id="bwStatus">从下面的图鉴里挑两个小球</span><span class="bw-clock" id="bwClock">0:00</span></p>
+                    <div class="bw-ctrl">
+                        <button type="button" id="bwPause" disabled aria-label="暂停或继续"></button>
+                        <button type="button" id="bwSpeed" disabled aria-label="切换播放倍速"></button>
+                        <button type="button" id="bwRestart" disabled></button>
+                        <button type="button" id="bwBack" disabled></button>
+                    </div>
+                    <div class="bw-canvas-wrap">
+                        <canvas id="bwArena" role="img" aria-label="对战擂台，尚未开始">擂台</canvas>
+                        <!-- 竞猜：选好双方、还没开打时浮在擂台下方，押谁赢就直接开打 -->
+                        <div class="bw-guess" id="bwGuess" hidden>
+                            <span class="bw-guess-q">你猜谁赢？</span>
+                            <button type="button" class="bw-guess-a" id="bwGuessA"></button>
+                            <button type="button" class="bw-guess-b" id="bwGuessB"></button>
+                        </div>
+                        <div class="bw-result" id="bwResult">
+                            <div class="bw-result-inner">
+                                <b id="bwWinner">—</b>
+                                <small id="bwResultMeta"></small>
+                                <span class="bw-guess-out" id="bwGuessOut" hidden></span>
+                                <div class="bw-row">
+                                    <button type="button" id="bwAgain">再来一局</button>
+                                    <button type="button" id="bwReplay" class="ghost" title="同一个种子原样重放这一局">回放这一局</button>
+                                    <button type="button" id="bwShare" class="ghost">复制对局链接</button>
+                                    <button type="button" id="bwStreakStop" class="ghost" hidden>停止挑战</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bw-bars">
+                        <div class="bw-bar">
+                            <div class="bw-bar-top"><i id="bwBarNameA">—</i><b id="bwHpA">100</b></div>
+                            <div class="bw-bar-track"><i class="bw-bar-ghost" id="bwGhostA"></i><div class="bw-bar-fill" id="bwFillA"></div></div>
+                        </div>
+                        <div class="bw-bar right">
+                            <div class="bw-bar-top"><i id="bwBarNameB">—</i><b id="bwHpB">100</b></div>
+                            <div class="bw-bar-track"><i class="bw-bar-ghost" id="bwGhostB"></i><div class="bw-bar-fill" id="bwFillB"></div></div>
+                        </div>
+                    </div>
+                    <ul class="bw-log" id="bwLog" aria-label="战报"></ul>
+                </section>
+            </div>
+
+            <!-- ===== 选球与图鉴 ===== -->
+            <div class="bw-col">
+                <section class="bw-card" aria-label="选择对战双方">
+                    <h2>谁来打谁</h2>
+                    <div class="bw-slots">
+                        <button type="button" class="bw-slot active" id="bwSlotA" aria-label="左方，点击后在图鉴中挑选"></button>
+                        <button type="button" class="bw-swap" id="bwSwap" aria-label="左右互换"></button>
+                        <button type="button" class="bw-slot" id="bwSlotB" aria-label="右方，点击后在图鉴中挑选"></button>
+                    </div>
+                    <!-- 前缀：加给当前选中的那一方（点上面的槽位切换） -->
+                    <div class="bw-pre">
+                        <div class="bw-pre-head"><span id="bwPreTitle">前缀</span><small>叠在技能上的强化，可以不加</small></div>
+                        <div class="bw-pre-chips" id="bwPreChips" role="group" aria-label="给当前选中的一方选前缀"></div>
+                        <p class="bw-pre-desc" id="bwPreDesc"></p>
+                    </div>
+                    <div class="bw-actions">
+                        <button type="button" class="bw-btn primary" id="bwStart" disabled>开始对战</button>
+                        <button type="button" class="bw-btn ghost" id="bwRandom">随机配对</button>
+                        <button type="button" class="bw-btn ghost bw-wide" id="bwStreak">连胜挑战</button>
+                    </div>
+                </section>
+
+                <section class="bw-card" aria-label="小球图鉴">
+                    <h2>小球图鉴<small id="bwCount"></small></h2>
+                    <!-- 技能介绍在图鉴最上面并吸顶：点下面的小球，这里立刻换 -->
+                    <div class="bw-codex" id="bwCodex" aria-live="polite"></div>
+                    <div id="bwRoster"></div>
+                </section>
+            </div>
+        </div>
+
+        <p class="bw-credit">技能创意来自视频号「擂台主理人整活哥」「仓鼓鼓」等作者发布的小球对战系列（原作是 Minecraft 模组「小球战争」，作者 小添）。这是网页复刻版，出招数值为自定，并用批量模拟调过平衡。</p>
+    </div>
+
+    <!-- 手机：选好双方后钉在底部导航上方的「开打」，不用从图鉴再翻回上面找按钮 -->
+    <div class="bw-quick" id="bwQuick"><button type="button" class="bw-btn primary" id="bwQuickBtn"></button></div>
+<script>
+
+/* ================= 小球对战 · 对战引擎 =================
+   纯逻辑、不碰 DOM：页面里由渲染层读取状态作画，无头浏览器里可以直接批量模拟调平衡。
+   同一个种子复现同一局。 */
+var BW = (function () {
+  'use strict';
+  var PI = Math.PI, TAU = PI * 2;
+  var SIZE = 600;         // 擂台逻辑边长
+  var STEP = 1 / 60;      // 固定步长（秒）
+  // 没有时限、没有加时：打到分出胜负为止。只是对局拖过 LATE_AT 秒以后，双方打出的伤害每秒悄悄涨 LATE_RAMP（不封顶、不弹提示），
+  // 免得两个磨叽的球没完没了。加成只在伤害结算里走，打法本身不变
+  var LATE_AT = 30, LATE_RAMP = 0.06;
+  var LAST = 0.35, LAST_DMG = 1.7, LAST_SPD = 1.2, LAST_TAKE = 0.75;   // 背水一战：主球血不到 35% 时更狠、更快、更抗打（战报和擂台上会提示）
+
+  /* ---------- 带种子的随机数 ---------- */
+  function Rng(seed) { this.s = (seed >>> 0) || 0x9e3779b9; }
+  Rng.prototype.f = function () {
+    this.s = (this.s + 0x6D2B79F5) >>> 0;
+    var t = this.s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  Rng.prototype.range = function (a, b) { return a + (b - a) * this.f(); };
+  Rng.prototype.int = function (a, b) { return a + Math.floor(this.f() * (b - a + 1)); };
+
+  /* ---------- 小工具 ---------- */
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function dist(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+  function ang(a, b) { return Math.atan2(b.y - a.y, b.x - a.x); }
+  function angDiff(a, b) { var d = (a - b) % TAU; if (d > PI) d -= TAU; if (d < -PI) d += TAU; return d; }
+  // 点到线段的最短距离
+  function segDist(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? clamp(((px - ax) * dx + (py - ay) * dy) / L, 0, 1) : 0;
+    return Math.sqrt((px - ax - dx * t) * (px - ax - dx * t) + (py - ay - dy * t) * (py - ay - dy * t));
+  }
+  // 预测 t 秒后的位置（瞄准提前量用）
+  function lead(e, t) {
+    return { x: clamp(e.x + (e.vx + e.kx) * t, 24, SIZE - 24), y: clamp(e.y + (e.vy + e.ky) * t, 24, SIZE - 24) };
+  }
+  function aimLead(u, e, sp) { var p = lead(e, dist(u, e) / sp); return Math.atan2(p.y - u.y, p.x - u.x); }
+  /* 远程的「手瞄」：只朝对手现在站的地方打，不再算提前量；距离越远抖得越厉害。
+     以前按「对手保持当前速度」精确解算，而小球是匀速直线飞，预判几乎必中，远程就成了自动炮台。 */
+  function aimShot(g, u, e, sp) {
+    var d = dist(u, e);
+    return ang(u, e) + g.rng.range(-1, 1) * (0.05 + d * 0.00018);
+  }
+  // 落点：同样只预判一半，外加几十像素的误差——预警圈才有得躲
+  function leadPoint(g, e, t, err) {
+    var p = lead(e, t * 0.5);
+    p.x = clamp(p.x + g.rng.range(-err, err), 24, SIZE - 24);
+    p.y = clamp(p.y + g.rng.range(-err, err), 24, SIZE - 24);
+    return p;
+  }
+  // 远程开火的距离窗口：太远够不着，太近施展不开（近战贴脸能压住远程）
+  function inRange(u, e, lo, hi) { var d = dist(u, e); return d >= lo && d <= hi; }
+
+  /* ---------- 图鉴登记 ---------- */
+  var TYPES = {}, ORDER = [];
+  /* 性格表（写在一处，不散进各个球的 def() 里）
+     dodge：躲弹的反应（0~1，0 = 不躲）。只是偶尔灵光一闪的走位——调高了会让所有靠飞行物吃饭的球打不中人，所以都在 0.3 以内。
+     prey ：近战性格——身边有小喽啰（小套娃、分身）时先顺手拍掉；棋兵太小、追着打反而被国王溜走，不算。 */
+  var DODGE = {
+    boxer: 0.28, vampire: 0.25, tomato: 0.25, matryoshka: 0.22, bread: 0.18, grinder: 0.15,
+    spikes: 0.25, hook: 0.22, trident: 0.2, stonespeaker: 0, math: 0.25, shuriken: 0.3, boomerang: 0.25,
+    king: 0.22, carpenter: 0.15, driftwood: 0.18, thorns: 0.2, gum: 0.2, trapper: 0.22, laser: 0.2,
+    web: 0.3, anchor: 0.18, steelcoil: 0.15, blackhole: 0, domain: 0.2, javelin: 0.22,
+    grenade: 0.22, press: 0, rollinglog: 0.15, conductor: 0.2, chess: 0.2, creditor: 0.25
+  };
+  var PREY = { boxer: 1, grinder: 1, vampire: 1, bread: 1, tomato: 1, matryoshka: 1, doll: 1, rollinglog: 1 };
+  /* 铺木板的球：被自己的板子四面围住时就地站住守着（见 plankSteer） */
+  var PLANKS = { carpenter: 1, driftwood: 1 };
+  /* 血量表：按批量模拟的总体胜率调出来——偏弱的球血厚一点、偏强的脆一点。血量就写在球脸上，一眼看得出谁是坦克谁是脆皮（没写的 = 100） */
+  var HP = {anchor: 95, blackhole: 137, boomerang: 106, boxer: 123, bread: 98, carpenter: 59, chess: 104, conductor: 95, creditor: 67, domain: 85, driftwood: 112, grenade: 135, grinder: 122, gum: 95, hook: 114, javelin: 92, king: 108, laser: 74, math: 122, matryoshka: 153, press: 118, rollinglog: 79, rubber: 114, shuriken: 95, spikes: 98, steelcoil: 120, stonespeaker: 76, thorns: 83, tomato: 94, trapper: 96, trident: 105, vampire: 105, web: 90};
+  function def(o) {
+    o.hp = o.hp || 100; o.r = o.r || 34; o.speed = o.speed || 190; o.accel = o.accel || 0.09;
+    o.knockRes = o.knockRes == null ? 1 : o.knockRes;
+    o.dodge = DODGE[o.id] || 0; o.prey = !!PREY[o.id]; o.planks = !!PLANKS[o.id];
+    o.bump = o.bump || (o.role === '近战' ? 1.5 : 1);   // 撞球伤害倍率：近战球身子沉
+    if (!o.hidden && HP[o.id]) o.hp = HP[o.id];
+    TYPES[o.id] = o;
+    if (!o.hidden) ORDER.push(o.id);
+    return o;
+  }
+
+  /* ---------- 前缀 ----------
+     整侧共用的强化（吸血 / 分裂 / 剧毒），可以加在任意小球上。g.pre[side] 存前缀 id 或 null。
+     吸血和剧毒挂在 hurt() 上：本方任何单位（含召唤物、分身）打掉对手的血都算；分裂挂在 kill() 上。
+     强度按「带前缀的打不带的同一个球」量过：三成的时候带前缀的稳赢（84%~99%），压到两成。 */
+  var PRE = {
+    leech: { name: '吸血', color: '#ff6b6b', k: 0.2 },
+    poison: { name: '剧毒', color: '#7dea8c', k: 0.2, rate: 4, time: 3 },
+    split: { name: '分裂', color: '#7fc9ff', hp: 0.2, dmg: 0.6 }
+  };
+  var PRE_ORDER = ['leech', 'split', 'poison'];
+
+  /* ---------- 开局 ---------- */
+  // noStart = 不跑入场效果（页面待机预览用：不然国王没开打就先站着两个棋兵、尖刺先上了墙）
+  function create(idA, idB, seed, pre, noStart) {
+    var g = {
+      t: 0, over: false, winner: -1, endT: 0, lateMul: 1, silent: false,
+      rng: new Rng(seed), nextId: 0,
+      units: [], projs: [], blocks: [], zones: [], bands: [], trains: [], rails: [], waves: [], timers: [], fx: [], log: [],
+      spiked: [null, null], gridT: 0, boardT: 0, shake: 0, idA: idA, idB: idB, dealt: [0, 0], bounces: [0, 0],
+      bumps: [0, 0], bumpDmg: [0, 0],
+      pre: [pre && pre[0] || null, pre && pre[1] || null]
+    };
+    // 开局站位左右各半场随机，同一对局每次打起来都不一样
+    g.a = unit(g, 0, idA, 90 + g.rng.f() * 110, 90 + g.rng.f() * 420);
+    g.b = unit(g, 1, idB, 400 + g.rng.f() * 110, 90 + g.rng.f() * 420);
+    for (var i = 0; i < 2; i++) if (g.units[i].type.onStart && !noStart) g.units[i].type.onStart(g, g.units[i]);
+    return g;
+  }
+
+  function unit(g, side, id, x, y, o) {
+    o = o || {};
+    var d = TYPES[id];
+    var u = {
+      n: g.nextId++, side: side, type: d, main: !o.doll, layer: o.layer || 0,
+      x: x, y: y, vx: 0, vy: 0, mx: 0, my: 0, kx: 0, ky: 0, acc: null,
+      r: o.r || d.r, hp: o.hp || d.hp, maxHp: o.hp || d.hp, alive: true,
+      aim: side ? PI : 0, hitT: 0, invuln: 0, stun: 0, slowT: 0, slowF: 1, spdMul: 1,
+      cd: {}, strafe: 1, strafeT: 0, debt: 0, loanFrom: null, loanTo: null, anim: 0,
+      noPhys: false, dmgMul: o.dmgMul || 1, clone: !!o.clone,
+      dodgeT: 0, dodgeCd: 0, dodgeMul: 1, ddx: 0, ddy: 0, lastMul: 1, lstand: false,
+      wanderT: 0, bounceT: 0, bnx: 0, bny: -1, hx: 0, hy: 0, bumpCd: null,
+      poiT: 0, poiPool: 0, poiFrac: 0, poiTick: 0, leechFrac: 0, leechShow: 0, leechAt: -9,
+      spear: null, spearFlying: false, spearAt: 0        // 标枪：手里没枪时 spear 指向插住的那根（on = 插在谁身上）
+    };
+    if (o.cap != null) u.cap = o.cap;
+    if (o.tier) { u.tier = o.tier; u.hp = u.maxHp = o.tier; u.r = 9 + o.tier * 2; }
+    g.units.push(u);
+    return u;
+  }
+
+  // 技能冷却：第一次用先热身（半个间隔左右），之后按间隔放
+  function ready(g, u, key, interval) {
+    if (u.cd[key] == null) { u.cd[key] = g.t + interval * (0.45 + g.rng.f() * 0.3); return false; }
+    if (g.t < u.cd[key]) return false;
+    u.cd[key] = g.t + interval;
+    return true;
+  }
+
+  /* ---------- 伤害与治疗 ---------- */
+  function hurt(g, tgt, dmg, src, o) {
+    if (!tgt || !tgt.alive || g.over) return 0;
+    o = o || {};
+    if (tgt.invuln > 0) {
+      float(g, tgt.x, tgt.y - tgt.r - 8, '免疫', '#a9c4ff', 13);
+      return 0;
+    }
+    if (src && src.dmgMul !== 1) dmg = dmg * src.dmgMul;      // 分身打人打折扣
+    if (src && src.lstand) dmg = dmg * LAST_DMG;               // 背水一战
+    if (g.lateMul > 1 && src) dmg = dmg * g.lateMul;            // 拖久了悄悄加伤（毒伤、没有来源的掉血不算——毒伤本来就是按加成后的伤害攒的）
+    if (tgt.lstand) dmg = dmg * LAST_TAKE;
+    var d = Math.max(1, Math.round(dmg)), dealt = Math.min(d, Math.max(0, tgt.hp));
+    tgt.hp -= d;
+    tgt.hitT = 0.12;
+    // 重击顿帧：挨了 7 点以上就定住三帧，打出分量感。无头模拟不开（g.silent），结果不受影响——所有计时都以 g.t 为准
+    if (!g.silent && src && d >= 7 && g.t - (g.stopAt || -9) > 0.3) { g.stop = 0.045; g.stopAt = g.t; }   // 中毒这类没有来源的掉血不算
+    float(g, tgt.x + (Math.random() * 16 - 8), tgt.y - tgt.r - 6, (o.label ? o.label + ' -' : '-') + d, o.color || '#ff5140', o.big ? 21 : 14);
+    if (src && g.pre[src.side] && dealt > 0) prefixHit(g, src.side, tgt, dealt);
+    if (src && dealt > 0) g.dealt[src.side] = (g.dealt[src.side] || 0) + dealt;     // 输出统计：模拟调平衡时看「输家到底打没打到人」
+    if (tgt.type.id === 'creditor') repay(g, tgt, d);     // 打债主 = 替自己还债
+    if (tgt.hp <= 0) kill(g, tgt, src);
+    return d;
+  }
+
+  // 前缀结算。吸血：这下打掉的血按比例回给本方主球（召唤物、分身打的也算）；
+  // 剧毒：按比例攒进对手的毒伤池，之后 3 秒内匀速扣掉（见 poisonStep）。毒伤自己不带来源，不会再触发前缀。
+  function prefixHit(g, side, tgt, dealt) {
+    var pre = g.pre[side];
+    if (pre === 'leech') {
+      var m = side === 0 ? g.a : g.b;
+      if (!m.alive || m.hp >= healCap(m)) return;
+      m.leechFrac += dealt * PRE.leech.k;
+      if (m.leechFrac >= 1) { var h = Math.floor(m.leechFrac); m.leechFrac -= h; m.leechShow += heal(g, m, h, true); }
+      if (m.leechShow > 0 && g.t - m.leechAt >= 0.5) {       // +号攒半秒显示一次，免得满屏 +1
+        float(g, m.x, m.y - m.r - 24, '吸血 +' + m.leechShow, '#ff8a80', 14);
+        m.leechAt = g.t; m.leechShow = 0;
+      }
+    } else if (pre === 'poison' && tgt.hp > 0) {
+      tgt.poiFrac += dealt * PRE.poison.k;
+      if (tgt.poiFrac >= 1) { var p = Math.floor(tgt.poiFrac); tgt.poiFrac -= p; tgt.poiPool = Math.min(40, tgt.poiPool + p); }
+      if (tgt.poiPool > 0) tgt.poiT = PRE.poison.time;
+    }
+  }
+  function healCap(u) { return u.cap != null ? u.cap : (u.type.cap || u.maxHp); }
+  function poisonStep(g, u) {
+    if (u.poiPool <= 0) return;
+    u.poiTick += PRE.poison.rate * STEP;
+    if (u.poiTick < 1) return;
+    var n = Math.min(Math.floor(u.poiTick), u.poiPool);
+    u.poiTick -= n; u.poiPool -= n;
+    hurt(g, u, n, null, { label: '毒', color: '#7dea8c' });
+    if (u.alive) fx(g, { k: 'p', x: u.x + (Math.random() - 0.5) * u.r, y: u.y + (Math.random() - 0.5) * u.r, vx: 0, vy: -34, life: 0.5, color: '#7dea8c', size: 3 });
+  }
+
+  function heal(g, u, amt, quiet) {
+    if (!u.alive || amt <= 0) return 0;
+    var cap = healCap(u), before = u.hp;
+    u.hp = Math.min(cap, u.hp + amt);
+    var got = Math.round(u.hp - before);
+    if (got > 0 && !quiet) float(g, u.x, u.y - u.r - 22, '+' + got, '#7dea8c', 14);
+    return got;
+  }
+
+  function kill(g, u, src) {
+    u.alive = false; u.hp = 0;
+    burst(g, u.x, u.y, u.type.color, u.main ? 30 : 8, u.main ? 280 : 150);
+    if (u.main) g.shake = Math.max(g.shake, 0.35);
+    if (u.type.onDeath) u.type.onDeath(g, u, src);
+    if (u.main && g.pre[u.side] === 'split') splitClone(g, u);
+  }
+  // 「分裂」前缀：主球倒下的原地裂成两个小的接着打——各带一部分血、伤害打折、自己不再分裂
+  function splitClone(g, u) {
+    var hp = Math.max(8, Math.round(u.maxHp * PRE.split.hp)), r = Math.max(15, Math.round(u.r * 0.6));
+    for (var k = 0; k < 2; k++) {
+      unit(g, u.side, u.type.id, clamp(u.x + (k ? 30 : -30), r + 6, SIZE - r - 6), clamp(u.y + (k ? -18 : 18), r + 6, SIZE - r - 6),
+        { doll: true, clone: true, layer: 2, hp: hp, r: r, cap: hp, dmgMul: PRE.split.dmg });
+    }
+    fx(g, { k: 'ring', x: u.x, y: u.y, r0: 10, r1: 76, life: 0.3, color: PRE.split.color, w: 4 });
+    say(g, u, '裂成两个小的接着打');
+  }
+
+  function repay(g, cred, d) {
+    for (var i = 0; i < g.units.length; i++) {
+      var v = g.units[i];
+      if (v.alive && v.debt > 0 && v.loanFrom === cred) {
+        v.debt = Math.max(0, v.debt - d * 0.5);
+        if (!v.debt) { v.loanFrom = null; cred.loanTo = null; cred.cd.deal = g.t + 1.5; float(g, v.x, v.y - v.r - 24, '债还清了', '#7dea8c', 15); }
+      }
+    }
+  }
+
+  function shove(g, u, a, power) {
+    u.kx += Math.cos(a) * power * u.type.knockRes;
+    u.ky += Math.sin(a) * power * u.type.knockRes;
+  }
+  function stun(g, u, sec) { u.stun = Math.max(u.stun, sec); }
+  function slow(g, u, factor, sec) {
+    if (u.slowT <= 0 || factor < u.slowF) u.slowF = factor;
+    u.slowT = Math.max(u.slowT, sec);
+  }
+
+  /* ---------- 特效与播报（只用 Math.random，不影响对局随机序列） ---------- */
+  function fx(g, o) {
+    if (g.silent) return;
+    o.age = 0;
+    g.fx.push(o);
+    if (g.fx.length > 420) g.fx.splice(0, g.fx.length - 420);
+  }
+  function float(g, x, y, text, color, size) {
+    if (g.silent) return;
+    fx(g, { k: 'txt', x: x, y: y, text: String(text), color: color, size: size || 14, life: 0.95 });
+  }
+  function burst(g, x, y, color, n, sp) {
+    if (g.silent) return;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * TAU, s = sp * (0.25 + Math.random() * 0.75);
+      fx(g, { k: 'p', x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35 + Math.random() * 0.4, color: color, size: 2 + Math.random() * 3.5 });
+    }
+  }
+  function say(g, u, text) {
+    g.log.push({ t: g.t, side: u ? u.side : -1, text: text });
+    if (g.log.length > 12) g.log.shift();
+  }
+  function later(g, delay, fn) { g.timers.push({ t: g.t + delay, fn: fn }); }
+
+  /* ---------- 走位：满场乱飞、碰壁反弹 ----------
+     球是弹球：认准一个方向直着飞，撞墙就实打实地弹开（见 walls / bounce），每隔一小会儿重新随机挑一个方向。
+     平时不贴着对手转——想撞上就靠满场乱弹。只有近战球挑方向时三成半偏向对手那一侧
+     （不然贴身技能一辈子放不出来），其它球纯随机、偶尔顺手朝对手那边。 */
+  var BOUNCE_T = 0.16, BUMP_CD = 0.4;
+  var CHASE_BIAS = 0.35, ANY_BIAS = 0.05, BUMP_K = 1;   // 调参用：近战朝对手的偏心率 / 其它球的 / 撞球伤害倍率
+  var CHASE = { boxer: 1, grinder: 1, vampire: 1, bread: 1, tomato: 1, matryoshka: 1, doll: 1 };
+  function wander(g, u, e) {
+    if (u.wanderT > 0) u.wanderT -= STEP;
+    if (u.wanderT <= 0 || Math.abs(u.mx) + Math.abs(u.my) < 0.05) {
+      var a, r = g.rng.f();
+      if (e && CHASE[u.type.id] && r < CHASE_BIAS) a = ang(u, e) + g.rng.range(-1, 1);
+      else if (e && r < ANY_BIAS) a = ang(u, e) + g.rng.range(-0.8, 0.8);
+      else a = g.rng.f() * TAU;
+      setHeading(u, a);
+      u.wanderT = g.rng.range(0.7, 1.6);
+    }
+    if (u.type.dodge) sidestep(g, u);
+  }
+  // 定下方向。贴着墙（36 以内）挑的方向至少留两成半是离墙的——不然方向正好和墙平行，球就顺着墙一直蹭
+  function setHeading(u, a) {
+    var mx = Math.cos(a), my = Math.sin(a), W = 36, L, s;
+    if (u.x < W) mx = Math.max(0.25, mx); if (u.x > SIZE - W) mx = Math.min(-0.25, mx);
+    if (u.y < W) my = Math.max(0.25, my); if (u.y > SIZE - W) my = Math.min(-0.25, my);
+    L = Math.sqrt(mx * mx + my * my) || 1;
+    u.mx = mx / L; u.my = my / L;
+    // 定下方向就立刻贴着这个方向飞（不是慢慢拐过去）：两段随机方向之间是笔直的直线
+    s = Math.sqrt(u.vx * u.vx + u.vy * u.vy);
+    if (s > 30) { u.vx = u.mx * s; u.vy = u.my * s; }
+  }
+
+  /* ---------- 撞球掉血 ----------
+     两个球撞在一起就都掉血（视频里就是这么扣的）：按撞得有多狠各掉 2~6 点，
+     近战球身子沉（def 里的 bump），撞人更疼。同一对球 0.4 秒内只算一次，免得贴在一起时每帧掉血。 */
+  function bump(g, a, b, spd) {
+    if (spd < 60) return;                               // 轻轻蹭一下不算
+    var ca = a.bumpCd || (a.bumpCd = {}), cb = b.bumpCd || (b.bumpCd = {});
+    if (g.t - (ca[b.n] || -9) < BUMP_CD) return;
+    ca[b.n] = g.t; cb[a.n] = g.t;
+    var base = clamp(Math.round(spd / 80), 2, 6) * BUMP_K, d;
+    g.bumps[a.side]++; g.bumps[b.side]++;
+    fx(g, { k: 'ring', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, r0: 6, r1: 26 + base * 3, life: 0.2, color: '#ffe9a8', w: 3 });
+    d = hurt(g, b, Math.round(base * (a.type.bump || 1)), a, { color: '#ffd166' });
+    g.bumpDmg[a.side] += d;
+    d = hurt(g, a, Math.round(base * (b.type.bump || 1)), b, { color: '#ffd166' });
+    g.bumpDmg[b.side] += d;
+    rehead(a); rehead(b);                                 // 撞完顺着弹开的速度方向走一段，别马上又掉头扑回去（不然两颗球黏在一起反复撞）
+    if (!g.silent) g.shake = Math.max(g.shake, 0.05 + base * 0.012);
+  }
+  function rehead(u) {
+    var s = Math.sqrt(u.vx * u.vx + u.vy * u.vy);
+    if (s > 30) { u.mx = u.vx / s; u.my = u.vy / s; u.wanderT = Math.max(u.wanderT, 0.3); }
+  }
+
+  // 撞墙 / 撞木板弹开：反下来的速度加一点随机偏角（免得在两面墙之间来回弹成死循环），认准的方向也一起改——
+  // 不然下一帧转向又把它拽回墙上，看着还是贴墙蹭。弹开后 BOUNCE_T 秒内不听转向，这一下才弹得出来。
+  // 返回 true = 算一次实打实的反弹（自己在飞时撞的才算；被击退蹭到墙、站着不动的不算）
+  function bounce(g, u, nx, ny) {
+    var sp = Math.sqrt(u.vx * u.vx + u.vy * u.vy), k = Math.sqrt(u.mx * u.mx + u.my * u.my), j, c, s, vn, tx, ty, tl, nt;
+    if (sp < 60 || k < 0.05) return false;
+    g.bounces[u.side]++;
+    j = (g.rng.f() - 0.5) * 0.4; c = Math.cos(j); s = Math.sin(j);
+    tx = u.vx * c - u.vy * s; ty = u.vx * s + u.vy * c; u.vx = tx; u.vy = ty;
+    vn = u.vx * nx + u.vy * ny;
+    if (vn < sp * 0.2) {                                 // 偏角不能把球又转回墙里：离墙的那一分至少留两成
+      tx = u.vx - vn * nx; ty = u.vy - vn * ny; tl = Math.sqrt(tx * tx + ty * ty) || 1; nt = Math.sqrt(sp * sp * 0.96);
+      u.vx = nx * sp * 0.2 + tx / tl * nt; u.vy = ny * sp * 0.2 + ty / tl * nt;
+    }
+    u.mx = u.vx / sp * k; u.my = u.vy / sp * k;
+    u.bounceT = BOUNCE_T; u.bnx = nx; u.bny = ny;
+    if (u.wanderT < 0.12) u.wanderT = 0.12;
+    fx(g, { k: 'bounce', x: u.x - nx * u.r, y: u.y - ny * u.r, a: Math.atan2(ny, nx), life: 0.24, color: u.type.color });
+    return true;
+  }
+
+  /* ---------- 躲弹（性格 dodge）----------
+     有飞行物快撞上自己时往侧面一闪。只判「再过 0.3 秒会撞到」的弹；追踪弹躲不了；
+     同一发只判一次反应——没反应过来就白挨；闪完要缓一会儿。
+     这里只负责「决定闪」，闪的过程（计时、改方向）在每帧行为循环里统一处理。 */
+  function sidestep(g, u) {
+    if (u.dodgeCd > 0 || u.dodgeT > 0) return;
+    var k = u.type.dodge, i, p, rx, ry, vx, vy, v2, t, cx, cy, L, s;
+    for (i = 0; i < g.projs.length; i++) {
+      p = g.projs[i];
+      if (p.side === u.side || p.home || (p.dg && p.dg[u.n])) continue;
+      rx = u.x - p.x; ry = u.y - p.y; vx = p.vx - u.vx; vy = p.vy - u.vy; v2 = vx * vx + vy * vy;
+      if (v2 < 4000) continue;                        // 相对速度太低（比如同向飞），不算威胁
+      t = -(rx * vx + ry * vy) / v2;                  // 到「离得最近」还有几秒
+      if (t < 0 || t > 0.3) continue;
+      cx = rx + vx * t; cy = ry + vy * t;
+      if (Math.sqrt(cx * cx + cy * cy) > u.r + p.r + 12) continue;      // 本来就打不到
+      (p.dg || (p.dg = {}))[u.n] = 1;                 // 这一发判过了
+      if (g.rng.f() > k) continue;                    // 没反应过来
+      L = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
+      s = (p.vx * ry - p.vy * rx) >= 0 ? 1 : -1;
+      u.hx = u.mx; u.hy = u.my;                          // 记下原来认准的方向，闪完接着走
+      u.ddx = -p.vy / L * s; u.ddy = p.vx / L * s;    // 垂直于弹道，往自己已经在的那一侧闪
+      u.dodgeT = 0.22; u.dodgeCd = 1.0;
+      return;
+    }
+  }
+
+  /* ---------- 飞行物 ---------- */
+  function shoot(g, u, a, o) {
+    o = o || {};
+    var p = {
+      side: u.side, owner: u, kind: o.kind || 'dot', color: o.color || u.type.color,
+      x: o.x != null ? o.x : u.x + Math.cos(a) * (u.r + 4), y: o.y != null ? o.y : u.y + Math.sin(a) * (u.r + 4),
+      vx: Math.cos(a) * o.sp, vy: Math.sin(a) * o.sp, sp: o.sp, a: a, rot: a,
+      r: o.r || 6, dmg: o.dmg || 1, life: o.life || 1.5, age: 0, bounce: o.bounce || 0,
+      pierce: !!o.pierce, hitCd: o.hitCd || 0, hits: {}, dead: false, spin: o.spin || 0,
+      ret: o.ret || 0, home: o.home || 0, smash: !!o.smash, inHole: 0, curve: o.curve || 0,
+      onHit: o.onHit || null, onEnd: o.onEnd || null, pts: null
+    };
+    g.projs.push(p);
+    return p;
+  }
+
+  function blockAdd(g, owner, x, y, vertical, hp) {
+    var w = vertical ? 30 : 66, h = vertical ? 66 : 30;
+    x = clamp(x - w / 2, 6, SIZE - w - 6); y = clamp(y - h / 2, 6, SIZE - h - 6);
+    var cx = x + w / 2, cy = y + h / 2, i;
+    for (i = 0; i < g.units.length; i++) {
+      var v = g.units[i];
+      if (v.alive && segDist(v.x, v.y, x, y, x + w, y + h) < v.r + 26) return null;   // 别把球夹在板子里
+    }
+    hp = hp || 14;                                       // 橡木板 14 点；浮木师的轻碎木只给 8 点
+    var b = { side: owner.side, owner: owner, x: x, y: y, w: w, h: h, hp: hp, maxHp: hp, style: owner.type.id, born: g.t };
+    g.blocks.push(b);
+    return b;
+  }
+  function blockDamage(g, b, dmg) {
+    b.hp -= dmg;
+    if (b.hp <= 0) {
+      var i = g.blocks.indexOf(b);
+      if (i >= 0) g.blocks.splice(i, 1);
+      burst(g, b.x + b.w / 2, b.y + b.h / 2, b.style === 'driftwood' ? '#e9dcc0' : '#b98045', 8, 160);
+    }
+  }
+  // 木板落点：多数立在自己和对手之间，而且偏向对手那一头——对手冲过来先撞板，自己身后留着走位的余地
+  // （板子对自己也是实体的，铺在脚边等于给自己挖坑）；其余随机撒
+  function plankSpot(g, u, e, rMin, rMax) {
+    var a, rr, v;
+    if (g.rng.f() < 0.75) {
+      a = ang(u, e) + g.rng.range(-0.5, 0.5);
+      rr = clamp(dist(u, e) * g.rng.range(0.5, 0.8), rMin, rMax);
+      v = Math.abs(e.x - u.x) > Math.abs(e.y - u.y);       // 对手在左右：竖着立；在上下：横着放——长边对着弹道
+    } else { a = g.rng.f() * TAU; rr = g.rng.range(rMin, rMax); v = g.rng.f() < 0.5; }
+    return { x: u.x + Math.cos(a) * rr, y: u.y + Math.sin(a) * rr, v: v };
+  }
+
+  function blockAt(g, x, y, r) {
+    for (var i = 0; i < g.blocks.length; i++) {
+      var b = g.blocks[i];
+      if (x > b.x - r && x < b.x + b.w + r && y > b.y - r && y < b.y + b.h + r) return b;
+    }
+    return null;
+  }
+
+  function explode(g, owner, x, y, radius, maxDmg) {
+    for (var i = 0; i < g.units.length; i++) {
+      var v = g.units[i];
+      if (!v.alive || v.side === owner.side || v.noPhys) continue;
+      var d = dist(v, { x: x, y: y }), reach = radius + v.r * 0.5;
+      if (d >= reach) continue;
+      var k = 1 - d / reach;
+      hurt(g, v, Math.max(3, Math.round(maxDmg * k)), owner);
+      shove(g, v, Math.atan2(v.y - y, v.x - x), 300 + 360 * k);
+    }
+    fx(g, { k: 'ring', x: x, y: y, r0: radius * 0.25, r1: radius * 1.15, life: 0.32, color: '#ffffff', w: 9 });
+    burst(g, x, y, '#fff2c2', 18, 300);
+    g.shake = Math.max(g.shake, 0.16);
+  }
+
+  /* ---------- 每帧 ---------- */
+  function step(g) {
+    var i, u;
+    g.shake = Math.max(0, g.shake - STEP);
+    if (g.gridT > 0) g.gridT -= STEP;
+    if (g.boardT > 0) g.boardT -= STEP;
+    ageFx(g);
+    if (g.over) return;
+    if (g.stop > 0) { g.stop -= STEP; return; }      // 顿帧期间逻辑停住，粒子照常飘
+    g.t += STEP;
+
+    // 对局拖久了：双方造成的伤害每秒悄悄涨一点（见 hurt），不提示
+    g.lateMul = g.t > LATE_AT ? 1 + LATE_RAMP * (g.t - LATE_AT) : 1;
+    // 延时事件
+    for (i = g.timers.length - 1; i >= 0; i--) {
+      if (g.t >= g.timers[i].t) { var fn = g.timers[i].fn; g.timers.splice(i, 1); fn(); }
+    }
+    // 行为。先后手每步交换：以前固定 0 号位（左方）先行动，部分对阵就成了「谁放右边谁赢」
+    g.flip = !g.flip;
+    var nu = g.units.length;
+    for (i = 0; i < nu; i++) {
+      u = g.units[g.flip ? nu - 1 - i : i];
+      if (!u.alive) continue;
+      if (u.hitT > 0) u.hitT -= STEP;
+      if (u.wanderT > 0) u.wanderT -= STEP;              // 认准方向的剩余时间（到点重新随机挑一个）
+      if (u.bounceT > 0) u.bounceT -= STEP;              // 刚弹开：这段时间不听转向
+      if (u.invuln > 0) u.invuln -= STEP;
+      if (u.stun > 0) u.stun -= STEP;
+      if (u.slowT > 0) { u.slowT -= STEP; if (u.slowT <= 0) u.slowF = 1; }
+      u.anim += STEP;
+      // 背水一战：主球血不到 35% 触发一次，直到倒下都算
+      var ls = u.main && u.hp < u.maxHp * LAST;
+      if (ls && !u.lstand) { say(g, u, '背水一战'); fx(g, { k: 'ring', x: u.x, y: u.y, r0: u.r, r1: u.r + 44, life: 0.35, color: '#ff5b5b', w: 4 }); }
+      u.lstand = ls;
+      u.lastMul = ls ? LAST_SPD : 1;
+      if (u.poiT > 0) {                                   // 剧毒：毒伤池在限时内匀速扣，时间一到剩下的作废
+        u.poiT -= STEP;
+        poisonStep(g, u);
+        if (u.poiT <= 0) { u.poiPool = 0; u.poiTick = 0; }
+        if (!u.alive) continue;
+      }
+      var e = target(g, u);
+      if (e && u.stun <= 0) u.type.update(g, u, e);   // 被砸晕/夹住的这段时间放不出技能，晕才像个晕
+      // 侧闪进行中：朝闪的方向使劲。计时放在这里统一走——哪种球中途换了走位方式（磁吸、跳跃）也不会一直闪；
+      // 闪完接着走原来认准的方向（不然会顺着闪的方向一直走下去）
+      if (u.dodgeCd > 0) u.dodgeCd -= STEP;
+      if (u.dodgeT > 0) {
+        u.dodgeT -= STEP; u.dodgeMul = u.dodgeT > 0 ? 1.9 : 1;
+        if (u.dodgeT > 0) { u.mx = u.ddx; u.my = u.ddy; } else { u.mx = u.hx; u.my = u.hy; }
+      }
+    }
+    physics(g);
+    bandsStep(g);
+    zonesStep(g);
+    projsStep(g);
+    trainsStep(g);
+    wavesStep(g);
+    checkEnd(g);
+  }
+
+  // 盯谁：默认一直盯着对方主球。带「近战性格」（prey）的球，身边 PREY_R 以内有小喽啰（小套娃、分身）就先顺手拍掉
+  var PREY_R = 150;
+  function target(g, u) {
+    var main = null, near = null, bd = 1e9;
+    for (var i = 0; i < g.units.length; i++) {
+      var v = g.units[i];
+      if (!v.alive || v.side === u.side) continue;
+      if (v.main) main = v;
+      else { var d = dist(u, v); if (d < bd) { bd = d; near = v; } }
+    }
+    if (main) return (u.type.prey && near && bd < PREY_R && near.type.id !== 'pawn') ? near : main;     // 优先盯着主球
+    return near;
+  }
+
+  function checkEnd(g) {
+    var a = false, b = false;
+    for (var i = 0; i < g.units.length; i++) {
+      var u = g.units[i];
+      if (!u.alive) continue;
+      if (u.side === 0) a = true; else b = true;
+    }
+    if (a && b) return;
+    g.over = true; g.endT = g.t;
+    g.winner = a ? 0 : (b ? 1 : -1);              // -1 = 同归于尽
+  }
+
+  /* ---------- 物理 ---------- */
+  function physics(g) {
+    var us = g.units, i, j, u, v;
+    for (i = 0; i < us.length; i++) {
+      u = us[i];
+      if (!u.alive || u.noPhys) continue;
+      var acc = u.acc != null ? u.acc : u.type.accel;
+      var sp = u.type.speed * u.spdMul * u.dodgeMul * u.lastMul * (u.slowT > 0 ? u.slowF : 1) * (u.stun > 0 ? 0 : 1);
+      // 刚撞墙弹开的这一小会儿不听转向：速度顺着弹开的方向滑出去（挨打定住、侧闪时照常）
+      if (!(u.bounceT > 0 && u.dodgeT <= 0 && u.stun <= 0)) {
+        u.vx += (u.mx * sp - u.vx) * acc;
+        u.vy += (u.my * sp - u.vy) * acc;
+      }
+      u.kx *= 0.9; u.ky *= 0.9;
+      u.x += (u.vx + u.kx) * STEP;
+      u.y += (u.vy + u.ky) * STEP;
+      walls(g, u);
+      blockHit(g, u);
+    }
+    // 互撞：按个头分配质量，弹开；带「撞击」属性的顺带挠一下
+    for (i = 0; i < us.length; i++) {
+      u = us[i];
+      if (!u.alive || u.noPhys) continue;
+      for (j = i + 1; j < us.length; j++) {
+        v = us[j];
+        if (!v.alive || v.noPhys) continue;
+        var dx = v.x - u.x, dy = v.y - u.y, rr = u.r + v.r, d2 = dx * dx + dy * dy;
+        if (d2 >= rr * rr || d2 === 0) continue;
+        var d = Math.sqrt(d2), nx = dx / d, ny = dy / d, ov = rr - d;
+        var mu = u.r * u.r, mv = v.r * v.r, tot = mu + mv;
+        u.x -= nx * ov * (mv / tot); u.y -= ny * ov * (mv / tot);
+        v.x += nx * ov * (mu / tot); v.y += ny * ov * (mu / tot);
+        u.x = clamp(u.x, u.r, SIZE - u.r); u.y = clamp(u.y, u.r, SIZE - u.r);
+        v.x = clamp(v.x, v.r, SIZE - v.r); v.y = clamp(v.y, v.r, SIZE - v.r);
+        var rel = (v.vx - u.vx) * nx + (v.vy - u.vy) * ny;
+        if (rel < 0) {
+          var imp = -1.45 * rel / (1 / mu + 1 / mv);
+          u.vx -= imp * nx / mu; u.vy -= imp * ny / mu;
+          v.vx += imp * nx / mv; v.vy += imp * ny / mv;
+          if (u.main && v.main) bump(g, u, v, -rel);   // 只有两颗主球撞上才掉血；棋兵、小套娃这类小喽啰不参与（不然国王的兵一碰就死）
+        }
+        touch(g, u, v); touch(g, v, u);
+      }
+    }
+  }
+
+  function touch(g, a, b) {
+    var t = a.type.touch;
+    if (!t || g.t - (a.cd.touch || 0) < t.cd) return;
+    a.cd.touch = g.t;
+    hurt(g, b, t.dmg, a);
+    shove(g, b, ang(a, b), 200);
+  }
+
+  // 撞墙：原样弹回（弹性碰撞，不掉速）。刺墙另算伤害
+  function walls(g, u) {
+    var R = u.r, nx = 0, ny = 0;
+    if (u.x < R) { u.x = R; nx = 1; }
+    if (u.x > SIZE - R) { u.x = SIZE - R; nx = -1; }
+    if (u.y < R) { u.y = R; ny = 1; }
+    if (u.y > SIZE - R) { u.y = SIZE - R; ny = -1; }
+    if (!nx && !ny) return;
+    if (nx) { if (u.vx * nx < 0) u.vx = -u.vx; u.kx = Math.abs(u.kx) * 0.7 * nx; }
+    if (ny) { if (u.vy * ny < 0) u.vy = -u.vy; u.ky = Math.abs(u.ky) * 0.7 * ny; }
+    bounce(g, u, nx, ny);
+    if (u.dir) u.dir.a = Math.atan2(u.vy, u.vx);
+    var s = g.spiked[1 - u.side];
+    if (s && s.alive && g.t - (u.cd.wall || 0) > 0.7) {
+      u.cd.wall = g.t;
+      hurt(g, u, 2, s);
+      burst(g, u.x, u.y, '#ff3b30', 6, 180);
+    }
+  }
+
+  // 木板对谁都是实体（自己铺的也一样——那是掩体）；撞上被弹开，撞老木师的板子还会被木刺扎
+  function blockHit(g, u) {
+    for (var i = 0; i < g.blocks.length; i++) {
+      var b = g.blocks[i];
+      var nx = clamp(u.x, b.x, b.x + b.w), ny = clamp(u.y, b.y, b.y + b.h);
+      var dx = u.x - nx, dy = u.y - ny, d2 = dx * dx + dy * dy;
+      if (d2 >= u.r * u.r) continue;
+      if (d2 === 0) { dx = 0; dy = -1; d2 = 1; }
+      var d = Math.sqrt(d2);
+      dx /= d; dy /= d;
+      u.x = nx + dx * u.r; u.y = ny + dy * u.r;
+      var vn = u.vx * dx + u.vy * dy;
+      if (vn < 0) {
+        u.vx -= 1.7 * vn * dx; u.vy -= 1.7 * vn * dy;
+        if (b.style === 'carpenter' && u.side !== b.side && g.t - (u.cd.spl || 0) > 0.8) { u.cd.spl = g.t; hurt(g, u, 3, b.owner); }   // 木刺/尖锐面（只扎对手，原作 -3）
+        if (vn < -110) {                                   // 一头撞上：实打实地弹开，板子也被撞掉 2 点耐久（近战球砸十几下能砸穿一块）
+          bounce(g, u, dx, dy);
+          if (u.side !== b.side || b.style !== 'driftwood') blockDamage(g, b, 2);   // 浮木师自己在碎木堆里滚不掉自己的耐久，对手照撞
+        }
+      }
+      var kn = u.kx * dx + u.ky * dy;
+      if (kn < 0) { u.kx -= 1.5 * kn * dx; u.ky -= 1.5 * kn * dy; }
+    }
+  }
+
+  /* ---------- 场地效果 ---------- */
+  // 某一方场上某种区域的全家（自己的陷阱 / 发射器……）
+  function mineZones(g, kind, u) {
+    var out = [];
+    for (var i = 0; i < g.zones.length; i++) if (g.zones[i].kind === kind && g.zones[i].side === u.side) out.push(g.zones[i]);
+    return out;
+  }
+  // 把一个区域连同挂在它身上的东西（发射器连着的光束）一起撤掉
+  function dropZone(g, z) {
+    for (var i = g.zones.length - 1; i >= 0; i--) if (g.zones[i] === z || g.zones[i].ea === z || g.zones[i].eb === z) g.zones.splice(i, 1);
+  }
+
+  function zoneTouch(z, v) {
+    if (z.kind === 'web' || z.kind === 'thorn' || z.kind === 'laser') return segDist(v.x, v.y, z.x, z.y, z.x2, z.y2) < v.r + 3;
+    if (z.kind === 'gum') return dist(z, v) < z.r + v.r * 0.5;
+    return dist(z, v) < z.r + v.r * 0.3;
+  }
+
+  // 区域字段：dmg 每 cd 秒结算一次；arm = 埋下后多久才生效；once = 结算一次就消失；stun = 结算时顺手定住；
+  // imm = 同一个主人的一堆区域，对同一个对手粘过一次后多久内不再粘（免得被一大片蛛丝 / 荆棘定在原地）；onHit(g, z, v) 结算后的回调
+  function zonesStep(g) {
+    for (var i = g.zones.length - 1; i >= 0; i--) {
+      var z = g.zones[i];
+      z.ttl -= STEP; z.age = (z.age || 0) + STEP;
+      if (z.ttl <= 0) { g.zones.splice(i, 1); if (z.onEnd) z.onEnd(g, z); continue; }
+      if (!z.dmg || (z.arm && z.age < z.arm)) continue;
+      var im = z.imm ? (z.owner.immAt || (z.owner.immAt = {})) : null;
+      for (var j = 0; j < g.units.length; j++) {
+        var v = g.units[j];
+        if (!v.alive || v.side === z.side || v.noPhys) continue;
+        if (im && g.t - (im[v.n] || -9) < z.imm) continue;
+        if (zoneTouch(z, v) && g.t - (z.hits[v.n] || -9) >= (z.cd || 0.5)) {
+          z.hits[v.n] = g.t;
+          if (im) im[v.n] = g.t;
+          hurt(g, v, z.dmg, z.owner);
+          if (z.slowF) slow(g, v, z.slowF, z.slowT);
+          if (z.stun) stun(g, v, z.stun);
+          if (z.onHit) z.onHit(g, z, v);
+          if (z.once) { g.zones.splice(i, 1); break; }
+        }
+      }
+    }
+  }
+
+  /* ---------- 橡胶带 ----------
+     拉在两面墙之间的一条弹力带（原作里是黄带子横在场地上）。球撞上去会被弹力带甩开——比撞墙多回四成半的速度，
+     对手撞得狠还要再挨 3 点；带子被打中的地方会鼓起来一道弯（渲染层按 bend 画）。
+     拖久了带子自己松掉，所以场上数量大致稳定在 2~4 条。 */
+  var BAND_ELAST = 1.45, BAND_MAX = 4, BAND_TTL = 14;   // 反弹系数是「比来速多四成半」（撞墙是 1.0 原速弹回）
+  function bandPush(g, owner, ax, ay, bx, by, ttl) {
+    var b = { side: owner.side, owner: owner, ax: ax, ay: ay, bx: bx, by: by, ttl: ttl || BAND_TTL, age: 0, bend: null };
+    g.bands.push(b);
+    return b;
+  }
+  // 拉一条新的：过对手身边的一个点作一条随机的弦，两端搭在墙上。
+  // 太短、正好压在球身上、和已有的带子几乎重合（同方向且挨得近）就不拉，下个周期再试
+  function bandAdd(g, owner, e) {
+    for (var tries = 0; tries < 12; tries++) {
+      var px = clamp(e.x + g.rng.range(-140, 140), 70, SIZE - 70), py = clamp(e.y + g.rng.range(-140, 140), 70, SIZE - 70);
+      var phi = g.rng.f() * PI, dx = Math.cos(phi), dy = Math.sin(phi);
+      var tmin = -1e9, tmax = 1e9, a1, a2;
+      if (Math.abs(dx) > 1e-6) { a1 = (6 - px) / dx; a2 = (SIZE - 6 - px) / dx; tmin = Math.max(tmin, Math.min(a1, a2)); tmax = Math.min(tmax, Math.max(a1, a2)); }
+      else if (px < 6 || px > SIZE - 6) continue;
+      if (Math.abs(dy) > 1e-6) { a1 = (6 - py) / dy; a2 = (SIZE - 6 - py) / dy; tmin = Math.max(tmin, Math.min(a1, a2)); tmax = Math.min(tmax, Math.max(a1, a2)); }
+      else if (py < 6 || py > SIZE - 6) continue;
+      if (tmax - tmin < 240) continue;
+      var ax = px + dx * tmin, ay = py + dy * tmin, bx = px + dx * tmax, by = py + dy * tmax, bad = false, i;
+      for (i = 0; i < g.units.length && !bad; i++) { var v = g.units[i]; if (v.alive && segDist(v.x, v.y, ax, ay, bx, by) < v.r + 16) bad = true; }
+      var mx = (ax + bx) / 2, my = (ay + by) / 2, ba = Math.atan2(by - ay, bx - ax);
+      for (i = 0; i < g.bands.length && !bad; i++) {
+        var o = g.bands[i], da = Math.abs(angDiff(ba, Math.atan2(o.by - o.ay, o.bx - o.ax)));
+        if (Math.min(da, PI - da) < 0.35 && segDist(mx, my, o.ax, o.ay, o.bx, o.by) < 70) bad = true;
+      }
+      if (bad) continue;
+      return bandPush(g, owner, ax, ay, bx, by, BAND_TTL);
+    }
+    return null;
+  }
+  function bandsStep(g) {
+    for (var i = g.bands.length - 1; i >= 0; i--) {
+      var b = g.bands[i];
+      b.ttl -= STEP; b.age += STEP;
+      if (b.ttl <= 0 || !b.owner.alive) { g.bands.splice(i, 1); continue; }
+      var ex = b.bx - b.ax, ey = b.by - b.ay, L2 = ex * ex + ey * ey || 1, L = Math.sqrt(L2), j, v;
+      for (j = 0; j < g.units.length; j++) {
+        v = g.units[j];
+        if (!v.alive || v.noPhys) continue;
+        var t = clamp(((v.x - b.ax) * ex + (v.y - b.ay) * ey) / L2, 0, 1);
+        var qx = b.ax + ex * t, qy = b.ay + ey * t;
+        var ox = v.x - qx, oy = v.y - qy, d = Math.sqrt(ox * ox + oy * oy), reach = v.r + 4;
+        if (d >= reach) continue;
+        var nx = d > 0.001 ? ox / d : -ey / L, ny = d > 0.001 ? oy / d : ex / L;
+        v.x = qx + nx * reach; v.y = qy + ny * reach;
+        var vn = v.vx * nx + v.vy * ny;
+        if (vn >= 0) continue;                                     // 正在往外走：只是贴着带子，不用弹
+        v.vx -= (1 + BAND_ELAST) * vn * nx; v.vy -= (1 + BAND_ELAST) * vn * ny;
+        var kn = v.kx * nx + v.ky * ny;
+        if (kn < 0) { v.kx -= 1.6 * kn * nx; v.ky -= 1.6 * kn * ny; }
+        rehead(v);
+        v.bounceT = Math.max(v.bounceT, 0.06);
+        b.bend = { x: qx, y: qy, nx: -nx, ny: -ny, t: g.t, amp: Math.min(26, 6 - vn * 0.03) };   // 带子被按下去的方向
+        if (!g.silent) {
+          fx(g, { k: 'ring', x: qx, y: qy, r0: 5, r1: 30, life: 0.2, color: '#ffe14d', w: 3 });
+          g.shake = Math.max(g.shake, 0.04);
+        }
+        if (-vn > 120 && v.side !== b.side && g.t - (v.cd.band || 0) >= 0.6) { v.cd.band = g.t; hurt(g, v, 3, b.owner, { color: '#ffe14d' }); }
+      }
+    }
+  }
+
+  function projsStep(g) {
+    for (var i = g.projs.length - 1; i >= 0; i--) {
+      var p = g.projs[i];
+      p.age += STEP; p.life -= STEP;
+      if (p.life <= 0) { endProj(g, p, i); continue; }
+      // 回旋：飞出去一小会儿就往回飞（curve = 回头时的转向力度，越小弧线越大；回旋镖走大弧，锚和三叉戟直接折回）
+      if (p.ret && p.age > p.ret && p.owner.alive) {
+        var ba = ang(p, p.owner), turn = p.curve || 0.25;
+        p.vx += (Math.cos(ba) * p.sp - p.vx) * turn;
+        p.vy += (Math.sin(ba) * p.sp - p.vy) * turn;
+        if (dist(p, p.owner) < p.owner.r + 8) { g.projs.splice(i, 1); continue; }
+      }
+      // 追踪
+      if (p.home && p.owner.alive) {
+        var te = target(g, p.owner);
+        if (te) {
+          var cur = Math.atan2(p.vy, p.vx), da = angDiff(ang(p, te), cur), na = cur + clamp(da, -p.home * STEP, p.home * STEP);
+          p.vx = Math.cos(na) * p.sp; p.vy = Math.sin(na) * p.sp;
+        }
+      }
+      // 黑洞引力
+      var j, h, d;
+      for (j = 0; j < g.units.length; j++) {
+        h = g.units[j];
+        if (!h.alive || h.side === p.side || h.type.id !== 'blackhole') continue;
+        d = dist(p, h);
+        if (d < 180 && d > 1) {
+          var pull = 1700 * (1 - d / 180);
+          p.vx += (h.x - p.x) / d * pull * STEP;
+          p.vy += (h.y - p.y) / d * pull * STEP;
+          p.inHole += STEP;
+          // 在引力里飞得太久的飞行物会被吞掉——但吞下去也会撑着它：这一下的三成伤害照样算在它头上（必杀、拽人这类附带效果不触发）
+          if (d < 42 && p.inHole > 0.22) { burst(g, p.x, p.y, '#b08cff', 5, 120); g.projs.splice(i, 1); p.dead = true; hurt(g, h, p.dmg * 0.3, p.owner, { color: '#b08cff' }); break; }
+        }
+      }
+      if (p.dead) continue;
+      p.x += p.vx * STEP; p.y += p.vy * STEP;
+      if (p.spin) p.rot += p.spin * STEP;
+      if (p.pts && p.owner.alive) { p.pts[0].x = p.owner.x; p.pts[0].y = p.owner.y; }   // 鱼钩的线拴在球上：球走了，线头跟着走
+      // 墙
+      if (p.x < p.r || p.x > SIZE - p.r || p.y < p.r || p.y > SIZE - p.r) {
+        if (p.bounce > 0) {
+          p.bounce--;
+          if (p.x < p.r) { p.x = p.r; p.vx = Math.abs(p.vx); }
+          if (p.x > SIZE - p.r) { p.x = SIZE - p.r; p.vx = -Math.abs(p.vx); }
+          if (p.y < p.r) { p.y = p.r; p.vy = Math.abs(p.vy); }
+          if (p.y > SIZE - p.r) { p.y = SIZE - p.r; p.vy = -Math.abs(p.vy); }
+          if (p.pts) p.pts.push({ x: p.x, y: p.y });
+          burst(g, p.x, p.y, p.color, 3, 90);
+        } else { endProj(g, p, i); continue; }
+      }
+      // 木板：挡飞行物。普通飞行物撞上自己消失、顺手把对手的板子磕掉 1 点耐久（不然除了浮木师的旋木谁也拆不动木板）；
+      // 旋木这类能砸板的只砸对手的板，自己铺的从上面滚过去
+      var blk = blockAt(g, p.x, p.y, p.r);
+      if (blk) {
+        if (p.smash) { if (blk.side !== p.side) blockDamage(g, blk, 99); } else { if (blk.side !== p.side) blockDamage(g, blk, 1); endProj(g, p, i); continue; }
+      }
+      // 命中
+      var gone = false;
+      for (j = 0; j < g.units.length; j++) {
+        var v = g.units[j];
+        if (!v.alive || v.side === p.side || v.noPhys) continue;
+        if (dist(p, v) >= p.r + v.r) continue;
+        if (g.t - (p.hits[v.n] || -9) >= p.hitCd) {
+          p.hits[v.n] = g.t;
+          hurt(g, v, (p.dmg2 != null && p.hitAny) ? p.dmg2 : p.dmg, p.owner);   // 弹过好几轮的（鱼钩）后面几下轻一点
+          p.hitAny = 1;
+          if (p.onHit) p.onHit(g, p, v);
+        }
+        if (!p.pierce) { gone = true; break; }
+      }
+      if (gone) { g.projs.splice(i, 1); }
+    }
+  }
+
+  function endProj(g, p, i) {
+    g.projs.splice(i, 1);
+    if (p.onEnd) p.onEnd(g, p);
+  }
+
+  function polyAt(pts, s) {
+    for (var i = 1; i < pts.length; i++) {
+      var L = dist(pts[i - 1], pts[i]);
+      if (s <= L) {
+        var k = s / L;
+        return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * k, a: ang(pts[i - 1], pts[i]) };
+      }
+      s -= L;
+    }
+    var n = pts.length - 1;
+    return { x: pts[n].x, y: pts[n].y, a: ang(pts[n - 1], pts[n]) };
+  }
+  function polyLen(pts) { var L = 0; for (var i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]); return L; }
+
+  function trainsStep(g) {
+    for (var i = g.trains.length - 1; i >= 0; i--) {
+      var tr = g.trains[i];
+      tr.s += tr.sp * STEP;
+      for (var k = 0; k < 3; k++) {
+        var sk = tr.s - k * 54;
+        if (sk < 0 || sk > tr.len) continue;
+        var pt = polyAt(tr.pts, sk);
+        for (var j = 0; j < g.units.length; j++) {
+          var v = g.units[j];
+          if (!v.alive || v.side === tr.side || v.noPhys || tr.hit[v.n]) continue;
+          if (dist(pt, v) < v.r + 24) { tr.hit[v.n] = 1; hurt(g, v, 12, tr.owner); shove(g, v, pt.a, 640); }
+        }
+      }
+      if (tr.s - 108 > tr.len) g.trains.splice(i, 1);
+    }
+  }
+
+  function wavesStep(g) {
+    for (var i = g.waves.length - 1; i >= 0; i--) {
+      var w = g.waves[i];
+      w.r += w.sp * STEP;
+      for (var j = 0; j < g.units.length; j++) {
+        var v = g.units[j];
+        if (!v.alive || v.side === w.side || v.noPhys || w.hit[v.n]) continue;
+        if (Math.abs(dist(w, v) - w.r) < v.r + 8) { w.hit[v.n] = 1; hurt(g, v, w.dmg, w.owner); shove(g, v, ang(w, v), 520); }
+      }
+      if (w.r > w.max) g.waves.splice(i, 1);
+    }
+  }
+
+  function ageFx(g) {
+    for (var i = g.fx.length - 1; i >= 0; i--) {
+      var o = g.fx[i];
+      o.age += STEP;
+      if (o.age >= o.life) g.fx.splice(i, 1);
+    }
+  }
+
+  // 无渲染跑完一整局：调平衡用
+  function play(idA, idB, seed, pre) {
+    var g = create(idA, idB, seed, pre);
+    g.silent = true;
+    var guard = 150 * 60;   // 没有时限：留 150 秒的保险（拖久了伤害会越打越大，正常几秒钟就收场了）
+    while (!g.over && guard-- > 0) step(g);
+    g.dealt = g.dealt || [0, 0];
+    return { winner: g.winner, time: g.over ? g.endT : -1, hpA: Math.max(0, g.a.hp), hpB: Math.max(0, g.b.hp), ot: g.endT > LATE_AT, dA: g.dealt[0] || 0, dB: g.dealt[1] || 0, bumpA: g.bumpDmg[0] || 0, bumpB: g.bumpDmg[1] || 0, nA: g.bumps[0] || 0, nB: g.bumps[1] || 0 };   // ot = 用时超过 30 秒（调平衡看的统计，页面上没有加时）
+  }
+
+  /* ================= 小球图鉴 =================
+     每个小球 = 一份数据（名字 / 配色 / 定位 / 技能说明）+ 一段 update 行为。
+     技能创意来自「小球战争」系列视频里看到的对局，数值是本页自定、经批量模拟调过。
+     顺序即图鉴顺序。 */
+
+  /* ---------- 近战 ---------- */
+  def({
+    id: 'boxer', name: '拳击手', color: '#ff5b5f', ink: '#ffffff', role: '近战', speed: 254,
+    skill: '刺拳 · 上勾拳',
+    desc: '270° 环形出拳范围。普攻 1 点伤害、弱击退；对手处在正上方 90° 扇形时改打上勾拳：3 点伤害、强力击退。',
+    stats: { spd: 4, rng: 1, pow: 3, sus: 3 },
+    update: function (g, u, e) {
+      var d = dist(u, e), a = ang(u, e), reach = u.r + e.r + 24;
+      wander(g, u, e);                                     // 一路贴着对手推进
+      u.aim = a;
+      if (d > reach || !ready(g, u, 'punch', 0.2)) return;
+      if (Math.abs(angDiff(a, -PI / 2)) < PI / 4) {
+        hurt(g, e, 3, u); shove(g, e, -PI / 2, 660);
+        fx(g, { k: 'slash', x: u.x, y: u.y, r: reach, a0: a - 0.8, a1: a + 0.8, life: 0.22, color: '#ffffff', w: 8 });
+        say(g, u, '一记上勾拳');
+      } else if (Math.abs(angDiff(a, u.aim)) < PI * 0.75) {
+        hurt(g, e, 1, u); shove(g, e, a, 170);
+        fx(g, { k: 'slash', x: u.x, y: u.y, r: reach - 4, a0: a - 0.4, a1: a + 0.4, life: 0.13, color: '#ffd0d0', w: 5 });
+      }
+    }
+  });
+
+  def({
+    id: 'grinder', name: '绞肉机', color: '#f1a7a0', ink: '#5a1410', role: '近战', speed: 246,
+    skill: '旋转刀刃',
+    desc: '两把刀刃绕着本体高速旋转：蹭到就掉 2 点血；正好扫到刀刃上的箭和尖刺还会被劈掉。',
+    stats: { spd: 4, rng: 1, pow: 4, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.spin = (u.spin || 0) + 10 * STEP;
+      for (var k = 0; k < 2; k++) {
+        var a = u.spin + k * PI;
+        if (g.t - (u.cd.blade || 0) < 0.36) break;
+        if (segDist(e.x, e.y, u.x + Math.cos(a) * (u.r - 4), u.y + Math.sin(a) * (u.r - 4), u.x + Math.cos(a) * (u.r + 30), u.y + Math.sin(a) * (u.r + 30)) < e.r) {
+          u.cd.blade = g.t;
+          hurt(g, e, 2, u); shove(g, e, a, 140);
+          burst(g, e.x, e.y, '#c8102e', 5, 160);
+        }
+      }
+      for (var i = g.projs.length - 1; i >= 0; i--) {
+        var p = g.projs[i];
+        if (p.side === u.side || p.smash || dist(p, u) > u.r + 26 || g.t - (u.cd.cut || 0) < 0.5) continue;   // 刀刃劈掉一发后要缓半秒，连发的能漏过去几枚
+        var pa = ang(u, p);      // 只有刀刃正好扫到那个方向才劈得掉
+        if (Math.min(Math.abs(angDiff(pa, u.spin)), Math.abs(angDiff(pa, u.spin + PI))) < 0.45) { u.cd.cut = g.t; g.projs.splice(i, 1); burst(g, p.x, p.y, '#ffffff', 4, 140); }
+      }
+    }
+  });
+
+  def({
+    id: 'vampire', name: '吸血鬼', color: '#c8102e', ink: '#ffffff', role: '近战', speed: 240, cap: 130,
+    skill: '吸血撕咬',
+    desc: '贴身每 1.1 秒咬一口：3 点伤害，并把其中一半吸成自己的血，所以它的血能超过 100；血越少跑得越快。',
+    stats: { spd: 5, rng: 1, pow: 3, sus: 5 },
+    update: function (g, u, e) {
+      u.spdMul = u.hp < 40 ? 1.3 : 1;
+      wander(g, u, e);
+      var d = dist(u, e), reach = u.r + e.r + 20;
+      if (d <= reach && ready(g, u, 'bite', 1.1)) {
+        var dealt = hurt(g, e, 3, u);
+        if (dealt) heal(g, u, Math.round(dealt * 0.5));
+        fx(g, { k: 'slash', x: u.x, y: u.y, r: reach, a0: ang(u, e) - 0.5, a1: ang(u, e) + 0.5, life: 0.16, color: '#ff8a80', w: 5 });
+      }
+    }
+  });
+
+  def({
+    id: 'bread', name: '面包', color: '#e3b04b', ink: '#4a2e05', role: '近战', speed: 238,
+    skill: '法棍横扫',
+    desc: '抡着一根比身体还长的法棍飞快旋转：棍子扫到就是 4 点伤害并击退。',
+    stats: { spd: 4, rng: 2, pow: 3, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.club = (u.club || 0) + 6.6 * STEP;
+      var ax = u.x + Math.cos(u.club) * (u.r - 6), ay = u.y + Math.sin(u.club) * (u.r - 6);
+      if (segDist(e.x, e.y, ax, ay, u.x + Math.cos(u.club) * (u.r + 98), u.y + Math.sin(u.club) * (u.r + 98)) < e.r + 8 && g.t - (u.cd.club || 0) >= 0.3) {
+        u.cd.club = g.t;
+        hurt(g, e, 4, u); shove(g, e, u.club + 0.5, 360);
+        burst(g, e.x, e.y, '#e3b04b', 4, 140);
+      }
+    }
+  });
+
+  def({
+    id: 'tomato', name: '番茄', color: '#e8452c', ink: '#ffffff', role: '近战', speed: 262,
+    skill: '爆汁',
+    desc: '每 1.8 秒朝四面八方炸出一圈番茄汁，每滴 2 点伤害——贴得越近吃到的汁越多，撞人还比别的球疼。',
+    stats: { spd: 4, rng: 2, pow: 3, sus: 2 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      if (!ready(g, u, 'burst', 1.8)) return;
+      var n = 20, o = g.rng.f() * TAU;
+      for (var i = 0; i < n; i++) shoot(g, u, o + i * TAU / n, { kind: 'drop', sp: g.rng.range(360, 560), r: 6, dmg: 2, life: 0.9, color: '#ff5a3c' });
+      fx(g, { k: 'ring', x: u.x, y: u.y, r0: u.r, r1: u.r + 90, life: 0.25, color: '#ff5a3c', w: 5 });
+      say(g, u, '爆汁');
+    }
+  });
+
+  /* ---------- 远程 ---------- */
+  def({
+    id: 'spikes', name: '尖刺', color: '#a9afb7', ink: '#111111', role: '远程', speed: 186,
+    skill: '三连尖刺 · 刺墙',
+    desc: '只在中距离（70~480）朝对手连发三枚带散布的尖刺（每 0.9 秒一轮），每枚 1 点伤害；贴到脸上反而打不出，离太远也够不着。有它在场，擂台四壁会长出尖刺，对手撞墙被扎 2 点。',
+    stats: { spd: 3, rng: 4, pow: 2, sus: 2 },
+    onStart: function (g, u) { g.spiked[u.side] = u; },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!inRange(u, e, 70, 480) || !ready(g, u, 'fire', 0.9)) return;   // 只在中距离开火：贴脸压不住，太远够不着
+      var a = aimShot(g, u, e, 440);
+      for (var i = -1; i <= 1; i++) shoot(g, u, a + i * 0.17, { kind: 'spike', sp: 440, r: 7, dmg: 1, life: 1.7, color: '#ff3b30' });
+      say(g, u, '三连尖刺');
+    }
+  });
+
+  def({
+    id: 'hook', name: '鱼钩', color: '#4fc3d9', ink: '#06323a', role: '远程', speed: 190,
+    skill: '无限反弹钩',
+    desc: '在中距离甩出拴着长线的鱼钩，钩子在四壁间来回弹、最多弹 7 次（带一点偏，不是必中）；钩到对手 5 点伤害并往回拽，钩中就收回。贴太近或离太远都甩不出去。',
+    stats: { spd: 3, rng: 4, pow: 2, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      // 场上最多同时 2 根线：钩子现在能在场上飞好几秒，不限的话满屏都是线，看着成了蛛网
+      if (!inRange(u, e, 70, 560)) return;
+      for (var i = 0, alive = 0; i < g.projs.length; i++) if (g.projs[i].kind === 'hook' && g.projs[i].owner === u) alive++;
+      if (alive >= 2 || !ready(g, u, 'cast', 1.9)) return;
+      // 寿命要够把 7 次弹完：以前只飞 2.6 秒，九成的钩飞着飞着就凭空没了，谁也没钩到（实测最多弹 4 次）
+      var p = shoot(g, u, aimShot(g, u, e, 520), { kind: 'hook', sp: 520, r: 11, dmg: 5, life: 9.5, bounce: 7, hitCd: 0.9 });
+      p.pts = [{ x: u.x, y: u.y }];
+      p.onHit = function (g2, p2, v) { shove(g2, v, ang(p2, u), 280); };
+      say(g, u, '甩出鱼钩');
+    }
+  });
+
+  def({
+    id: 'trident', name: '三叉戟', color: '#26b3a0', ink: '#ffffff', role: '远程', speed: 198,
+    skill: '引雷三叉戟',
+    desc: '在中距离每 1.7 秒掷出拴着锁链的三叉戟（带一点偏），穿过对手造成 4 点伤害，并在它头顶劈下一道雷（再 2 点），随后原路飞回。',
+    stats: { spd: 3, rng: 4, pow: 3, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!inRange(u, e, 70, 560) || !ready(g, u, 'throw', 1.7)) return;
+      var p = shoot(g, u, aimShot(g, u, e, 640), { kind: 'trident', sp: 640, r: 9, dmg: 4, life: 1.6, pierce: true, hitCd: 1.4, ret: 0.4 });
+      p.onHit = function (g2, p2, v) {
+        later(g2, 0.12, function () {
+          if (!v.alive) return;
+          hurt(g2, v, 2, u, { color: '#ffe14d' });
+          fx(g2, { k: 'bolt', x: v.x, y: v.y, life: 0.22 });
+        });
+      };
+      say(g, u, '掷出三叉戟');
+    }
+  });
+
+  def({
+    id: 'stonespeaker', name: '石头音响', color: '#8d9399', ink: '#111111', role: '远程', speed: 142, knockRes: 0.45,
+    skill: '音符 · 冲击波',
+    desc: '又重又稳、不容易被撞飞。中距离每秒蹦出一枚会拐弯的音符（2 点伤害，拐弯有限、会落空）；对手靠近到 330 以内时放一圈冲击波：震到 6 点并被掀飞。',
+    stats: { spd: 1, rng: 3, pow: 3, sus: 4 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (inRange(u, e, 70, 460) && ready(g, u, 'note', 1.0)) shoot(g, u, aimShot(g, u, e, 350) + g.rng.range(-0.25, 0.25), { kind: 'note', sp: 350, r: 6, dmg: 2, life: 1.6, home: 0.8, color: '#ff3b30' });
+      if (ready(g, u, 'wave', 2.6)) {
+        g.waves.push({ side: u.side, owner: u, x: u.x, y: u.y, r: u.r + 6, sp: 430, max: 300, dmg: 6, hit: {} });   // 冲击波能推出 300：它自己站在 200 开外，以前波（190）基本够不到人
+        say(g, u, '放出一圈冲击波');
+      }
+    }
+  });
+
+  /* ---------- 远程（续：视频号「仓鼓鼓」系列里的球） ---------- */
+  // 数理球的算式：三个 1~9 的数、两个加减乘，从左往右算（不按先乘除后加减）。
+  // 只收「每一步都不出现负数和小数」的题，结果限制在 1~60，看起来才像一道正经算式
+  var OP = ['+', '−', '×'];
+  function calc(a, op, b) { return op === 0 ? a + b : (op === 1 ? a - b : a * b); }
+  function expr(rng) {
+    for (var tries = 0; tries < 60; tries++) {
+      var a = rng.int(1, 9), b = rng.int(1, 9), c = rng.int(1, 9), o1 = rng.int(0, 2), o2 = rng.int(0, 2);
+      var mid = calc(a, o1, b), r = calc(mid, o2, c);
+      if (mid < 1 || r < 1 || r > 60) continue;
+      return { text: a + ' ' + OP[o1] + ' ' + b + ' ' + OP[o2] + ' ' + c, val: r, t: 0 };
+    }
+    return { text: '2 + 3 × 1', val: 5, t: 0 };
+  }
+
+  def({
+    id: 'math', name: '数理球', color: '#93ab9c', ink: '#0b1f16', role: '远程', speed: 200,
+    skill: '算式炮弹',
+    desc: '在中距离每 4.2 秒头顶蹦出一道算式——从左往右算，比如 9 + 2 × 5 = 55。0.9 秒后把答案当炮弹砸出去：伤害 = 4 + 答案 × 0.45（约 4~31 点），弹道有散布，贴脸或太远都不开炮。',
+    stats: { spd: 3, rng: 4, pow: 4, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (u.expr) { u.expr.t -= STEP; if (u.expr.t <= -0.4) u.expr = null; }
+      if (!inRange(u, e, 70, 520) || !ready(g, u, 'calc', 4.2)) return;
+      u.expr = expr(g.rng);
+      u.expr.t = 0.9;                                    // 先亮算式，再开炮
+      say(g, u, '算出一道 ' + u.expr.text);
+      later(g, 0.9, function () {
+        if (!u.alive || !u.expr) return;
+        var v = u.expr.val;
+        u.expr.t = 0;
+        var p = shoot(g, u, aimShot(g, u, e, 340), { kind: 'answer', sp: 340, r: 11 + Math.min(13, v * 0.22), dmg: 4 + Math.round(v * 0.45), life: 2.2, color: '#e4f0e9' });
+        p.val = v;
+      });
+    }
+  });
+
+  def({
+    id: 'shuriken', name: '手里剑球', color: '#e8e8e8', ink: '#111111', role: '远程', speed: 214,
+    skill: '双镖 · 隔墙打',
+    desc: '在中距离每 1.6 秒甩出两枚四角手里剑：一枚直取对手，一枚瞄着对手在墙里的倒影、弹一次墙再飞过去。飞镖带散布、能在墙上弹 3 次，擦到就是 3 点。',
+    stats: { spd: 4, rng: 4, pow: 2, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!inRange(u, e, 70, 520) || !ready(g, u, 'toss', 1.6)) return;
+      var ep = leadPoint(g, e, dist(u, e) / 460, 26), o = { kind: 'shuriken', sp: 460, r: 10, dmg: 3, life: 2.4, bounce: 3, spin: 22, color: '#f4f4f4' };
+      shoot(g, u, Math.atan2(ep.y - u.y, ep.x - u.x) + g.rng.range(-0.03, 0.03), o);
+      shoot(g, u, Math.atan2(ep.y - u.y, (u.x < 300 ? -ep.x : 2 * SIZE - ep.x) - u.x) + g.rng.range(-0.03, 0.03), o);      // 隔墙打：瞄准近侧那面墙里的倒影
+      say(g, u, '甩出两枚手里剑');
+    }
+  });
+
+  def({
+    id: 'boomerang', name: '回旋', color: '#e5902f', ink: '#1d0f02', role: '远程', speed: 208,
+    skill: '回旋镖',
+    desc: '在中距离每 1.35 秒掷出一枚回旋镖：笔直飞出去（带一点偏），再走一个大弧线绕回来——去程、回程各能削对手一下（每下 4 点），最后回到自己手里。',
+    stats: { spd: 3, rng: 3, pow: 3, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!inRange(u, e, 70, 480) || !ready(g, u, 'throw', 1.35)) return;
+      shoot(g, u, aimShot(g, u, e, 430), { kind: 'rang', sp: 430, r: 13, dmg: 4, life: 3.0, pierce: true, hitCd: 0.8, ret: 0.7, curve: 0.05, spin: 16, color: '#f2b263' });
+      say(g, u, '掷出回旋镖');
+    }
+  });
+
+  def({
+    id: 'javelin', name: '标枪', color: '#e0603f', ink: '#ffffff', role: '远程', speed: 232,
+    skill: '掷标枪 · 碰枪才收回',
+    desc: '在中距离掷出一根标枪：扎中对手 8 点。枪会插在对手身上、墙上或地上，得自己蹭到枪才抽得回来——枪没回来之前不能再掷。拳击手这种一路把人击退的球，能让它一直够不着枪。',
+    stats: { spd: 3, rng: 4, pow: 4, sus: 2 },
+    update: function (g, u, e) {
+      // 枪在场上：直奔过去抽枪。抽回来才能再掷——这就是它最大的破绽
+      var sp = u.spear;
+      if (sp) {
+        var on = sp.on && sp.on.alive ? sp.on : null;
+        if (on) { sp.x = on.x + Math.cos(sp.a) * on.r * 0.35; sp.y = on.y + Math.sin(sp.a) * on.r * 0.35; }
+        var sa = on ? ang(u, on) : ang(u, sp);
+        u.mx = Math.cos(sa); u.my = Math.sin(sa); u.wanderT = Math.max(u.wanderT, 0.2);
+        u.aim = sa;
+        // 碰到枪就收。但正在被击退（拳击手每 0.2 秒一拳，冲量一直压着）时抓不住——
+        // 原作里「想捡枪又被弹走」的克制关系就靠这个：k 冲量没消下去就收不回来
+        var reach = on ? dist(u, on) < u.r + on.r + 10 : dist(u, sp) < u.r + 18;
+        var knocked = Math.abs(u.kx) + Math.abs(u.ky) > 60;
+        if (reach && !knocked && u.stun <= 0) {
+          u.spear = null;
+          fx(g, { k: 'ring', x: sp.x, y: sp.y, r0: 4, r1: 40, life: 0.26, color: '#ffe9c2', w: 4 });
+          say(g, u, '把标枪抽了回来');
+          u.cd.thr = g.t + 0.35;
+        }
+        return;                                    // 抽枪路上不掷枪、也不乱走
+      }
+      if (g.t < (u.cd.thr || 0)) return;
+      // 枪飞出去太久还没插住（被黑洞吞了之类）：手里再摸出一根，不干等
+      if (u.spearFlying && g.t - u.spearAt > 2.4) { u.spearFlying = false; say(g, u, '换了一根标枪'); }
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (u.spearFlying || !inRange(u, e, 70, 520) || !ready(g, u, 'throw', 1.5)) return;
+      var p = shoot(g, u, aimShot(g, u, e, 780), { kind: 'spear', sp: 780, r: 8, dmg: 8, life: 1.4, color: '#f3ede2' });
+      u.spearFlying = true; u.spearAt = g.t;
+      p.onHit = function (g2, p2, v) {           // 扎中：插在对手身上，跟着对手走
+        u.spear = { x: v.x, y: v.y, a: p2.a, on: v };
+        u.spearFlying = false;
+        say(g2, u, '标枪扎中');
+        burst(g2, v.x, v.y, '#ffe9c2', 6, 170);
+      };
+      p.onEnd = function (g2, p2) {              // 插在墙上 / 地上 / 木板上
+        if (!u.spearFlying) return;
+        u.spearFlying = false;
+        u.spear = { x: clamp(p2.x, 10, SIZE - 10), y: clamp(p2.y, 10, SIZE - 10), a: p2.a, on: null };
+        burst(g2, p2.x, p2.y, '#d8c9a8', 4, 90);
+      };
+      say(g, u, '掷出标枪');
+    }
+  });
+
+  /* ---------- 召唤 ---------- */
+  def({
+    id: 'king', name: '国王', color: '#e5352b', ink: '#ffffff', role: '召唤', speed: 196,
+    skill: '召唤棋兵',
+    desc: '开场就点名两名棋兵，之后每 1.8 秒再点一名（最多 6 名）：棋兵血 1~3 点，绕着对手放箭，每箭 1 点伤害。国王本人只跑不打。',
+    stats: { spd: 3, rng: 4, pow: 3, sus: 3 },
+    onStart: function (g, u) {
+      for (var k = 0; k < 2; k++) unit(g, u.side, 'pawn', u.x, u.y + (k ? 50 : -50), { doll: true, tier: g.rng.int(1, 3) });
+    },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      var n = 0, i;
+      for (i = 0; i < g.units.length; i++) if (g.units[i].alive && g.units[i].side === u.side && !g.units[i].main) n++;
+      if (n >= 6 || !ready(g, u, 'call', 1.8)) return;
+      var a = ang(e, u) + g.rng.range(-0.9, 0.9);
+      unit(g, u.side, 'pawn', clamp(u.x + Math.cos(a) * 44, 30, SIZE - 30), clamp(u.y + Math.sin(a) * 44, 30, SIZE - 30), { doll: true, tier: g.rng.int(1, 3) });
+      fx(g, { k: 'ring', x: u.x, y: u.y, r0: 20, r1: 70, life: 0.3, color: '#e5352b', w: 3 });
+      say(g, u, '召唤棋兵');
+    }
+  });
+  def({
+    id: 'pawn', hidden: true, name: '棋兵', color: '#e5352b', ink: '#ffffff', hp: 1, r: 12,
+    update: function (g, u, e) {
+      wander(g, u, e);     // 棋兵贴得近：箭射得中，也能挡在国王前面
+      if (inRange(u, e, 80, 440) && ready(g, u, 'arrow', 0.9 + u.tier * 0.1)) shoot(g, u, aimShot(g, u, e, 380), { kind: 'arrow', sp: 380, r: 5, dmg: 1, life: 1.5, color: '#b5804a' });
+    }
+  });
+
+  def({
+    id: 'matryoshka', name: '套娃', color: '#39c5cf', ink: '#06343a', role: '召唤', speed: 222, touch: { dmg: 2, cd: 0.5 },
+    skill: '一层套一层',
+    desc: '自己会撞人，被打碎一层还蹦出两个更小的娃娃接着打，最多两层：撞到就是 2 点伤害。',
+    stats: { spd: 3, rng: 1, pow: 2, sus: 5 },
+    update: function (g, u, e) { wander(g, u, e); },
+    onDeath: function (g, u) {
+      if (u.layer >= 2) return;
+      for (var k = 0; k < 2; k++) {
+        unit(g, u.side, 'doll', clamp(u.x + (k ? 32 : -32), 30, SIZE - 30), clamp(u.y + (k ? -16 : 16), 30, SIZE - 30), { doll: true, layer: u.layer + 1, hp: u.layer === 0 ? 36 : 16, r: u.layer === 0 ? 24 : 15 });
+      }
+      say(g, u, '碎开一层，里面还有');
+    }
+  });
+  def({ id: 'doll', hidden: true, name: '小套娃', color: '#39c5cf', ink: '#06343a', speed: 252, touch: { dmg: 2, cd: 0.45 }, update: function (g, u, e) { wander(g, u, e); } });
+
+    def({
+    id: 'electric', name: '电球', color: '#ffe14d', ink: '#3a2a05', role: '近战', speed: 222,
+    skill: '电弧弹 · 电环',
+    desc: '每 1.3 秒朝对手甩出一枚电弧弹（2 点伤害）；贴身 130 以内每 2.2 秒放一圈电环，震到 3 点并把人弹开。',
+    stats: { spd: 4, rng: 2, pow: 2, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      var d = dist(u, e);
+      if (d < 380 && ready(g, u, 'arc', 1.3)) {
+        var a = aimShot(g, u, e, 420);
+        shoot(g, u, a, { kind: 'arc', sp: 420, r: 7, dmg: 2, life: 1.3, color: '#ffe14d' });
+        say(g, u, '电弧弹');
+      }
+      if (d < 130 && ready(g, u, 'zap', 2.2)) {
+        hurt(g, e, 3, u);
+        shove(g, e, ang(u, e), 300);
+        fx(g, { k: 'ring', x: u.x, y: u.y, r0: u.r, r1: 130, life: 0.28, color: '#ffe14d', w: 5 });
+        burst(g, u.x, u.y, '#ffe14d', 8, 200);
+        say(g, u, '电环');
+      }
+    }
+  });
+
+  /* ---------- 场地 ---------- */
+  function countSide(g, list, u) { var n = 0; for (var i = 0; i < g[list].length; i++) if (g[list][i].side === u.side) n++; return n; }
+
+  def({
+    id: 'carpenter', name: '老木师', color: '#b98045', ink: '#ffffff', role: '场地', speed: 194,
+    skill: '铺木板 · 修墙',
+    desc: '不断在两人之间铺橡木木板：谁也过不去，挡路又挡飞行物，对手撞上尖锐面会被扎 3 点（板子 14 点耐久）；每 2.8 秒修补一次被打坏的板子（一次补 2 块、各 4 点），修补的瞬间无敌 0.4 秒；对手在 420 以内时，每 3.2 秒在它脚下架起木架，0.55 秒后合拢——圈会跟到最后一刻前 0.35 秒，没跑掉就 7 点伤害并眩晕。',
+    stats: { spd: 3, rng: 3, pow: 3, sus: 4 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      var fix = [], fi;
+      for (fi = 0; fi < g.blocks.length; fi++) {
+        var fb = g.blocks[fi];
+        if (fb.side === u.side && fb.style === 'carpenter' && fb.hp < fb.maxHp) fix.push(fb);
+      }
+      if (fix.length && ready(g, u, 'fix', 2.8)) {
+        fix.sort(function (a, b) { return a.hp - b.hp; });
+        for (fi = 0; fi < Math.min(2, fix.length); fi++) fix[fi].hp = Math.min(fix[fi].maxHp, fix[fi].hp + 4);
+        u.invuln = Math.max(u.invuln, 0.4);          // 修墙的瞬间无敌（原作：修墙有无敌帧）
+        fx(g, { k: 'ring', x: u.x, y: u.y, r0: 14, r1: 52, life: 0.35, color: '#d9a25e', w: 3 });
+        say(g, u, '修补木墙');
+      }
+      if (u.mark) { if (u.mark.ttl > 0.35) { u.mark.x = clamp(e.x, 70, SIZE - 70); u.mark.y = clamp(e.y, 70, SIZE - 70); } else u.mark = null; }
+      if (countSide(g, 'blocks', u) < 12 && ready(g, u, 'plank', 1.5)) {
+        var c = plankSpot(g, u, e, 90, 240);       // 多数立在自己和对手之间当掩体，其余随机撒
+        blockAdd(g, u, c.x, c.y, c.v);
+      }
+      if (dist(u, e) <= 420 && ready(g, u, 'trap', 3.2)) {
+        say(g, u, '架起木架');
+        var p = leadPoint(g, e, 0.35, 24);
+        u.mark = {
+          kind: 'tele', style: 'wood', side: u.side, owner: u, x: p.x, y: p.y, r: 58, ttl: 0.55, hits: {},
+          onEnd: function (g2, z) {
+            if (u.mark === z) u.mark = null;
+            fx(g2, { k: 'frame', x: z.x, y: z.y, s: z.r, life: 0.4 });
+            if (e.alive && dist(e, z) < z.r + e.r * 0.4) { hurt(g2, e, 7, u); stun(g2, e, 0.4); }
+          }
+        };
+        g.zones.push(u.mark);      // 圈先跟着对手挪，合拢前 0.35 秒才定住——不然一看到圈走开就永远夹不到
+      }
+    }
+  });
+
+  def({
+    id: 'driftwood', name: '浮木师', color: '#efe2c4', ink: '#5a4321', role: '场地', speed: 200,
+    skill: '浮木 · 旋木',
+    desc: '只在自己脚边撒浅色浮木碎块当掩体（8 点耐久、最多 8 块，几发就打散），并只在中距离（70~300）每 1.9 秒抡出一根旋转的浮木：6 点伤害、能弹墙一次，连对手的木板一起砸穿。',
+    stats: { spd: 3, rng: 2, pow: 3, sus: 2 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (countSide(g, 'blocks', u) < 8 && ready(g, u, 'plank', 1.7)) {
+        var a = g.rng.f() * TAU, rr = g.rng.range(50, 135);        // 碎木只撒在自己脚边，不横到对手那边挡路
+        blockAdd(g, u, u.x + Math.cos(a) * rr, u.y + Math.sin(a) * rr, g.rng.f() < 0.5, 8);
+      }
+      if (inRange(u, e, 70, 300) && ready(g, u, 'log', 1.9)) shoot(g, u, aimShot(g, u, e, 360), { kind: 'log', sp: 380, r: 15, dmg: 6, life: 1.3, bounce: 1, smash: true, spin: 16 });
+    }
+  });
+
+  def({
+    id: 'rubber', name: '橡胶带', color: '#f0c341', ink: '#4a3405', role: '场地', speed: 210,
+    skill: '橡皮筋 · 弹力带',
+    desc: '把橡胶带拉在两面墙之间（每 3.4 秒一条，最多同时 4 条）：球撞上去会被弹力带甩开，对手撞得狠还要再挨 3 点。带子被打中的地方会鼓出一道弯。带子拦不住飞过来的暗器。',
+    stats: { spd: 3, rng: 3, pow: 2, sus: 4 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!ready(g, u, 'band', 3.4)) return;
+      var mine = 0, i;
+      for (i = 0; i < g.bands.length; i++) if (g.bands[i].side === u.side) mine++;
+      if (mine >= BAND_MAX) return;
+      if (bandAdd(g, u, e)) say(g, u, '拉出一条橡胶带');
+    }
+  });
+
+  def({
+    id: 'thorns', name: '荆棘', color: '#2f9e44', ink: '#ffffff', role: '场地', speed: 210,
+    skill: '藤蔓生长',
+    desc: '每 0.8 秒长出一节带刺藤蔓（留存 8 秒）：蹭到就是 4 点伤害，还会被缠得迈不动步。',
+    stats: { spd: 3, rng: 2, pow: 3, sus: 4 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      if (!ready(g, u, 'grow', 0.8)) return;
+      var mine = [], i;
+      for (i = 0; i < g.zones.length; i++) if (g.zones[i].kind === 'thorn' && g.zones[i].side === u.side) mine.push(g.zones[i]);
+      if (mine.length >= 70) g.zones.splice(g.zones.indexOf(mine[0]), 1);
+      var from = { x: u.x, y: u.y }, a = g.rng.f() * TAU;
+      if (mine.length && g.rng.f() < 0.6) { var tip = g.rng.f() < 0.5 ? mine[mine.length - 1] : mine[Math.floor(g.rng.f() * mine.length)]; from.x = tip.x2; from.y = tip.y2; }
+      var L = 48;
+      g.zones.push({
+        kind: 'thorn', side: u.side, owner: u, x: from.x, y: from.y,
+        x2: clamp(from.x + Math.cos(a) * L, 6, SIZE - 6), y2: clamp(from.y + Math.sin(a) * L, 6, SIZE - 6),
+        ttl: 8, dmg: 4, cd: 0.5, imm: 0.25, slowF: 0.7, slowT: 0.4, hits: {}   // 同时蹭到好几节荆棘，最多算两下（imm）
+      });
+    }
+  });
+
+  function gum(g, u, x, y, r) {
+    var mine = 0, i;
+    for (i = 0; i < g.zones.length; i++) if (g.zones[i].kind === 'gum' && g.zones[i].side === u.side) mine++;
+    if (mine >= 46) { for (i = 0; i < g.zones.length; i++) if (g.zones[i].kind === 'gum' && g.zones[i].side === u.side) { g.zones.splice(i, 1); break; } }
+    g.zones.push({ kind: 'gum', side: u.side, owner: u, x: clamp(x, 20, SIZE - 20), y: clamp(y, 20, SIZE - 20), r: r, ttl: 9, dmg: 1, cd: 0.5, slowF: 0.6, slowT: 0.5, hits: {} });
+  }
+
+  def({
+    id: 'gum', name: '口香糖', color: '#7fe0cf', ink: '#06343a', role: '场地', speed: 210,
+    skill: '吐泡泡糖',
+    desc: '不停往地上吐口香糖（留存 9 秒）：踩到的对手被粘得迈不开步，每半秒掉 1 点；对手在 420 以内时每 3 秒再吐一大团，砸中 5 点，离得远就只往自己脚下吐。',
+    stats: { spd: 3, rng: 3, pow: 2, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (ready(g, u, 'spit', 0.6)) {
+        var around = (dist(u, e) <= 300 && g.rng.f() < 0.6) ? e : u, a = g.rng.f() * TAU, rr = g.rng.range(20, 130);
+        gum(g, u, around.x + Math.cos(a) * rr, around.y + Math.sin(a) * rr, 13);
+      }
+      if (inRange(u, e, 70, 420) && ready(g, u, 'big', 3.0)) {
+        var stick = function (g2, p) { gum(g2, u, p.x, p.y, 24); burst(g2, p.x, p.y, '#7fe0cf', 8, 150); };
+        shoot(g, u, aimShot(g, u, e, 330), { kind: 'biggum', sp: 330, r: 13, dmg: 5, life: 1.1, onHit: stick, onEnd: stick });
+      }
+    }
+  });
+
+  def({
+    id: 'trapper', name: '陷阱师', color: '#8d6fe0', ink: '#ffffff', role: '场地', speed: 204,
+    skill: '布设陷阱',
+    desc: '每 2 秒埋一个捕兽夹（最多 7 个、留存 10 秒）：对手在 420 以内时多半埋在它下一步的去处（带误差），否则埋在自己附近。埋下 0.6 秒后生效，踩进去就被夹住：8 点伤害，定住 0.5 秒。',
+    stats: { spd: 3, rng: 3, pow: 4, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!ready(g, u, 'trap', 2.0)) return;
+      var mine = mineZones(g, 'trap', u);
+      if (mine.length >= 7) dropZone(g, mine[0]);
+      var at = (dist(u, e) <= 420 && g.rng.f() < 0.75) ? leadPoint(g, e, 0.6, 36) : u, a = g.rng.f() * TAU, rr = g.rng.range(0, 70);
+      g.zones.push({
+        kind: 'trap', side: u.side, owner: u,
+        x: clamp(at.x + Math.cos(a) * rr, 56, SIZE - 56), y: clamp(at.y + Math.sin(a) * rr, 56, SIZE - 56),
+        r: 46, ttl: 10, arm: 0.6, dmg: 8, cd: 0.5, once: true, stun: 0.5, hits: {},
+        onHit: function (g2, z, v) {
+          fx(g2, { k: 'snap', x: z.x, y: z.y, s: z.r, life: 0.3 });
+          burst(g2, z.x, z.y, '#c9b3ff', 14, 240);
+          g2.shake = Math.max(g2.shake, 0.16);
+          say(g2, z.owner, '夹住了');
+        }
+      });
+    }
+  });
+
+  def({
+    id: 'laser', name: '激光', color: '#d94fd0', ink: '#ffffff', role: '场地', speed: 202,
+    skill: '布激光网',
+    desc: '每 2.1 秒在擂台边墙上装一个发射器（最多 4 个、各留 10 秒）：对手在 440 以内就装在它附近那面墙，否则装在自己附近；发射器两两连成激光，碰到光束掉 2 点。',
+    stats: { spd: 3, rng: 4, pow: 3, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!ready(g, u, 'mount', 2.1)) return;
+      var mine = mineZones(g, 'emitter', u);
+      if (mine.length >= 4) { dropZone(g, mine[0]); mine.shift(); }
+      var side = g.rng.int(0, 3), x, y, at = dist(u, e) <= 440 ? e : u;   // 贴着对手附近的那段墙装；对手太远就装在自己附近
+      if (side < 2) { x = side ? SIZE - 4 : 4; y = clamp(at.y + g.rng.range(-120, 120), 50, SIZE - 50); }
+      else { x = clamp(at.x + g.rng.range(-120, 120), 50, SIZE - 50); y = side === 2 ? 4 : SIZE - 4; }
+      var em = { kind: 'emitter', side: u.side, owner: u, x: x, y: y, ttl: 10, hits: {} };
+      g.zones.push(em);
+      for (var i = 0; i < mine.length; i++) {
+        g.zones.push({ kind: 'laser', side: u.side, owner: u, x: x, y: y, x2: mine[i].x, y2: mine[i].y, ea: em, eb: mine[i], ttl: mine[i].ttl, dmg: 2, cd: 0.45, hits: {} });
+      }
+      fx(g, { k: 'ring', x: x, y: y, r0: 4, r1: 30, life: 0.25, color: '#ff8af0', w: 3 });
+      say(g, u, mine.length ? '又装一个发射器，连成激光网' : '装上一个发射器');
+    }
+  });
+
+  /* ---------- 控制 ---------- */
+  def({
+    id: 'web', name: '蛛网', color: '#f2f2f2', ink: '#111111', role: '控制', speed: 238,
+    skill: '结网',
+      desc: '每 0.85 秒从身上射出一根蛛丝钉在墙上，丝线留存 6 秒：对手一碰到就被粘住减速并受 2 点伤害（粘过之后 1.5 秒内不会再被粘）；贴身时它还会咬一口（5 点）。',
+      stats: { spd: 5, rng: 3, pow: 1, sus: 3 },
+      update: function (g, u, e) {
+        var db = dist(u, e);
+        wander(g, u, e);
+        // 贴身就咬
+        if (db < u.r + e.r + 16 && ready(g, u, 'bite', 0.6)) { hurt(g, e, 5, u); fx(g, { k: 'slash', x: u.x, y: u.y, r: u.r + e.r + 10, a0: ang(u, e) - 0.45, a1: ang(u, e) + 0.45, life: 0.14, color: '#ffffff', w: 4 }); }
+        if (!ready(g, u, 'spin', 0.85)) return;
+        var mine = 0, i;
+        for (i = 0; i < g.zones.length; i++) if (g.zones[i].kind === 'web' && g.zones[i].side === u.side) mine++;
+        if (mine >= 28) { for (i = 0; i < g.zones.length; i++) if (g.zones[i].kind === 'web' && g.zones[i].side === u.side) { g.zones.splice(i, 1); break; } }
+        var wa;                                               // 三成多朝对手的去路吐，其余随机——网才结得到人身上
+        if (g.rng.f() < 0.35) { var lp = leadPoint(g, e, 0.5, 60); wa = Math.atan2(lp.y - u.y, lp.x - u.x) + g.rng.range(-0.2, 0.2); } else wa = g.rng.f() * TAU;
+        var dx = Math.cos(wa), dy = Math.sin(wa);
+        var tx = dx > 0 ? (SIZE - u.x) / dx : (dx < 0 ? -u.x / dx : 1e9), ty = dy > 0 ? (SIZE - u.y) / dy : (dy < 0 ? -u.y / dy : 1e9);
+        var t = Math.min(tx, ty);
+        // 弹球走位下对手总在直着飞、一路撞线：粘得没那么狠（减速 0.6、0.6 秒）、粘过 1.5 秒内免疫，网才不至于把人钉死
+        g.zones.push({ kind: 'web', side: u.side, owner: u, x: u.x, y: u.y, x2: u.x + dx * t, y2: u.y + dy * t, ttl: 6, dmg: 2, cd: 0.4, imm: 1.5, slowF: 0.6, slowT: 0.6, hits: {} });
+    }
+  });
+
+  def({
+    id: 'anchor', name: '锚', color: '#7d8ea3', ink: '#ffffff', role: '控制', speed: 200,
+    skill: '沉锚',
+    desc: '在中距离每 1.6 秒抛出铁锚（带一点偏）：最远飞 360 多才往回收，命中 6 点伤害，并把对手朝自己拽一大截。',
+    stats: { spd: 3, rng: 3, pow: 3, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!inRange(u, e, 70, 520) || !ready(g, u, 'toss', 1.6)) return;
+      var p = shoot(g, u, aimShot(g, u, e, 540), { kind: 'anchor', sp: 540, r: 12, dmg: 6, life: 1.4, ret: 0.65, hitCd: 1, pierce: true });
+      p.onHit = function (g2, p2, v) { shove(g2, v, ang(v, u), 580); burst(g2, v.x, v.y, '#7d8ea3', 6, 160); };
+      say(g, u, '抛锚');
+    }
+  });
+
+  def({
+    id: 'steelcoil', name: '钢卷', color: '#c9ced4', ink: '#222222', role: '控制', speed: 206, knockRes: 0.7,
+    skill: '磁吸 · 卷簧',
+    desc: '每 1.3 秒在中距离弹出一枚发条（4 点伤害）；对手靠近到 330 以内时开 1.6 秒强磁铁，把它拽到跟前再用卷簧崩飞：10 点伤害加超远击退。',
+    stats: { spd: 3, rng: 2, pow: 3, sus: 4 },
+    update: function (g, u, e) {
+      var d = dist(u, e), a = ang(u, e);
+      if (u.mag > 0) {
+        u.mag -= STEP; u.mx = u.my = 0;
+        if (!e.noPhys && d < 330) { var s = 4800 * (1 - d / 330) * e.type.knockRes; e.vx += Math.cos(a) * s * STEP; e.vy += Math.sin(a) * s * STEP; }   // 磁力够得着 330：得先靠近，不能站在场边把远处的对手凭空拽过来
+        if (d < u.r + e.r + 26) {
+          u.mag = 0;
+          hurt(g, e, 10, u); shove(g, e, a, 840);
+          fx(g, { k: 'ring', x: u.x, y: u.y, r0: u.r, r1: u.r + 70, life: 0.25, color: '#ffffff', w: 5 });
+          say(g, u, '卷簧把对手崩飞');
+        }
+        return;
+      }
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (inRange(u, e, 70, 460) && ready(g, u, 'spring', 1.3)) shoot(g, u, aimShot(g, u, e, 430), { kind: 'spring', sp: 430, r: 9, dmg: 4, life: 1.4, spin: 18 });
+      if (dist(u, e) <= 330 && ready(g, u, 'mag', 3.0)) { u.mag = 1.6; say(g, u, '打开磁铁'); }
+    }
+  });
+
+  def({
+    id: 'blackhole', name: '黑洞', color: '#231c38', ink: '#ffffff', rim: '#b08cff', role: '控制', speed: 122,
+    skill: '事件视界',
+      desc: '缓缓在场上漂，把 320 范围内的对手和飞行物往里吸——引力一阵一阵的（大约吸 1.3 秒、松 0.9 秒），被吸过去的人趁松劲能挣开；贴到视界每 0.35 秒掉 3 点。在引力里飞得太久的飞行物会被吞掉——不过吞下去也会撑着它，照样掉三成的血。',
+      stats: { spd: 1, rng: 2, pow: 4, sus: 4 },
+      update: function (g, u, e) {
+        var d = dist(u, e), a = ang(u, e);
+        wander(g, u, e);
+        if (!e.noPhys && d < 320) {
+          // 引力有涨有落：以前是匀速硬吸，吸住了对手就一步都挪不动、站在原地被咬到死
+          var s = 1600 * (1 - d / 320) * e.type.knockRes * tide(g.t, u.n);
+          e.vx -= Math.cos(a) * s * STEP; e.vy -= Math.sin(a) * s * STEP;
+        }
+        // 咬 3 点（弹球走位下对手不会被吸着不放，贴到视界的时间短了，一下咬重一点）
+        if (d < u.r + e.r + 8 && ready(g, u, 'bite', 0.35)) { hurt(g, e, 3, u); burst(g, e.x, e.y, '#b08cff', 4, 120); }
+      }
+  });
+  // 引力潮汐：一个周期 2.2 秒，前 1.3 秒满力，后面慢慢松到几乎为零（渲染层用它让视界一亮一暗）
+  function tide(t, n) { var ph = (t / 2.2 + n * 0.37) % 1; return ph < 0.6 ? 1 : Math.max(0.08, 1 - (ph - 0.6) / 0.4 * 1.6); }
+
+  def({
+    id: 'domain', name: '无敌领域', color: '#4a7dff', ink: '#ffffff', role: '控制', speed: 204,
+    skill: '领域展开',
+    desc: '平时在中距离每 1.6 秒射出一道领域之光（3 点）；对手靠近到 340 以内时每 7 秒展开领域、持续 1.6 秒：期间它免疫一切伤害，领域里的对手每 0.5 秒被压制 2 点并减速。',
+    stats: { spd: 3, rng: 3, pow: 2, sus: 5 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (inRange(u, e, 70, 480) && ready(g, u, 'bolt', 1.6)) shoot(g, u, aimShot(g, u, e, 430), { kind: 'orb', sp: 430, r: 8, dmg: 3, life: 1.4 });
+      if (u.invuln > 0) {
+        g.gridT = Math.max(g.gridT, u.invuln);
+        if (dist(u, e) <= 340 && ready(g, u, 'press', 0.5)) { hurt(g, e, 2, u, { color: '#a9c4ff' }); slow(g, e, 0.7, 0.6); }
+      } else if (dist(u, e) <= 340 && ready(g, u, 'domain', 7.0)) {
+        u.invuln = 1.6;
+        u.gridR = 340;                                    // 领域只罩住身边这一圈，不再全擂台压制
+        fx(g, { k: 'ring', x: u.x, y: u.y, r0: u.r, r1: 340, life: 0.5, color: '#4a7dff', w: 4 });
+        say(g, u, '领域展开');
+      }
+    }
+  });
+
+  /* ---------- 爆发 ---------- */
+  def({
+    id: 'grenade', name: '战术手雷', color: '#43a047', ink: '#ffffff', role: '爆发', speed: 198,
+    skill: '投雷',
+    desc: '在中距离每 1.9 秒朝对手脚下扔出一颗手雷：落点带误差、亮起白圈预警，0.65 秒后爆炸，越靠中心越疼，最多 11 点。',
+    stats: { spd: 3, rng: 4, pow: 4, sus: 2 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (!inRange(u, e, 70, 480) || !ready(g, u, 'lob', 1.9)) return;
+      var p = leadPoint(g, e, 0.6, 30);
+      p.x = clamp(p.x, 60, SIZE - 60); p.y = clamp(p.y, 60, SIZE - 60);
+      g.zones.push({
+        kind: 'nade', side: u.side, owner: u, x: p.x, y: p.y, x0: u.x, y0: u.y, r: 76, ttl: 0.65, hits: {},
+        onEnd: function (g2, z) { explode(g2, z.owner, z.x, z.y, z.r, 11); }
+      });
+      say(g, u, '扔出一颗手雷');
+    }
+  });
+
+  def({
+    id: 'press', name: '液压机', color: '#6d737a', ink: '#ffffff', role: '爆发', speed: 174, knockRes: 0.6,
+    skill: '压下去',
+    desc: '对手在 420 以内时，每 3.2 秒看准它的去向画一个圈（带误差），0.6 秒后整颗球砸进圈里：圈里的对手受 9 点伤害并被砸晕，震波再扫到更外一圈（4 点）。圈会跟到最后一刻前 0.35 秒。',
+    stats: { spd: 2, rng: 2, pow: 5, sus: 4 },
+    update: function (g, u, e) {
+      if (u.leap) { leapStep(g, u); return; }
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (u.mark) { if (u.mark.ttl > 0.35) { u.mark.x = clamp(e.x, 80, SIZE - 80); u.mark.y = clamp(e.y, 80, SIZE - 80); } else u.mark = null; }   // 圈先跟着对手挪，砸下去前 0.35 秒才定住
+      if (dist(u, e) > 420 || !ready(g, u, 'slam', 3.2)) return;
+      var p = leadPoint(g, e, 0.6, 20);
+      p.x = clamp(p.x, 80, SIZE - 80); p.y = clamp(p.y, 80, SIZE - 80);
+      say(g, u, '锁定落点');
+      u.mark = {
+        kind: 'tele', style: 'press', side: u.side, owner: u, x: p.x, y: p.y, r: 80, ttl: 0.6, hits: {},
+        onEnd: function (g2, z) {
+          if (u.mark === z) u.mark = null;
+          if (!u.alive) return;
+          u.leap = { x0: u.x, y0: u.y, x1: z.x, y1: z.y, t: 0 };
+          u.noPhys = true;
+        }
+      };
+      g.zones.push(u.mark);
+    }
+  });
+  function leapStep(g, u) {
+    var L = u.leap;
+    L.t += STEP / 0.24;
+    var k = Math.min(1, L.t);
+    u.x = L.x0 + (L.x1 - L.x0) * k; u.y = L.y0 + (L.y1 - L.y0) * k;
+    if (L.t < 1) return;
+    u.leap = null; u.noPhys = false; u.vx = u.vy = u.kx = u.ky = 0;
+    for (var i = 0; i < g.units.length; i++) {
+      var v = g.units[i];
+      if (!v.alive || v.side === u.side || v.noPhys) continue;
+      if (dist(u, v) < 88 + v.r * 0.3) { hurt(g, v, 9, u); stun(g, v, 0.4); shove(g, v, ang(u, v), 380); }
+      else if (dist(u, v) < 170) { hurt(g, v, 4, u); shove(g, v, ang(u, v), 300); }
+    }
+    fx(g, { k: 'ring', x: u.x, y: u.y, r0: 30, r1: 110, life: 0.3, color: '#ffffff', w: 7 });
+    burst(g, u.x, u.y, '#c9ced4', 16, 260);
+    g.shake = Math.max(g.shake, 0.3);
+    say(g, u, '砸了下来');
+  }
+
+  def({
+    id: 'rollinglog', name: '滚木', color: '#c0622f', ink: '#ffffff', role: '爆发', speed: 196,
+    skill: '横冲直撞',
+    desc: '每 2.8 秒变成一根大木头朝对手冲 1.5 秒，撞墙能反弹：撞到就是 10 点伤害并被顶飞（同一趟里再蹭到只有 4 点）。',
+    stats: { spd: 3, rng: 1, pow: 4, sus: 3 },
+    update: function (g, u, e) {
+      if (u.roll > 0) {
+        u.roll -= STEP;
+        u.dir.a += clamp(angDiff(ang(u, e), u.dir.a), -1.5 * STEP, 1.5 * STEP);     // 冲的时候慢慢拐弯追人（拐不动急弯），不再一头扎空
+        u.mx = Math.cos(u.dir.a) * 3.2; u.my = Math.sin(u.dir.a) * 3.2; u.acc = 0.5;
+        // 一趟冲撞：第一下 10 点、顶飞；同一趟里再蹭到只有 4 点（现在是弹球走位，对手躲不开急转弯，不设限的话一趟能连撞三四下）
+        if (dist(u, e) < u.r + e.r + 20 && g.t - (u.cd.roll || 0) >= (u.rollHit ? 0.6 : 0.35)) {
+          u.cd.roll = g.t;
+          hurt(g, e, u.rollHit ? 4 : 10, u); shove(g, e, u.dir.a, u.rollHit ? 300 : 580); burst(g, e.x, e.y, '#c0622f', 8, 200); u.rollHit = true;
+        }
+        if (u.roll <= 0) { u.acc = null; u.mx = u.my = 0; u.dir = null; }
+        return;
+      }
+      wander(g, u, e);
+      if (ready(g, u, 'charge', 2.8)) { u.roll = 1.5; u.rollHit = false; u.dir = { a: ang(u, e) }; say(g, u, '滚起来了'); }
+    }
+  });
+
+  def({
+    id: 'conductor', name: '列车长', color: '#a06cf0', ink: '#ffffff', role: '爆发', speed: 196,
+    skill: '铺轨 · 发车',
+    desc: '对手在 520 以内时，每 3.4 秒估它要去的方向铺一条折线铁轨并发车：三节车厢沿轨疾驰，撞到就是 12 点伤害加猛烈击退。铁轨看得见，能闪。',
+    stats: { spd: 3, rng: 4, pow: 4, sus: 3 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (dist(u, e) > 520 || !ready(g, u, 'train', 3.4)) return;
+      var ltr = g.rng.f() < 0.5, pts = [], i, mine = [];
+      // 估一下车开到对手那一列要多久，按那个时刻的位置铺轨（只预判一半，再留点误差：铁轨是看得见的，对手能闪）
+      var ta = clamp(((ltr ? e.x : SIZE - e.x) + 120) / 540, 0.25, 0.95), ep = leadPoint(g, e, ta, 40), k = clamp(Math.round(ep.x / 150), 1, 3);
+      for (i = 0; i < g.rails.length; i++) if (g.rails[i].side === u.side) mine.push(g.rails[i]);
+      if (mine.length >= 2) g.rails.splice(g.rails.indexOf(mine[0]), 1);
+      for (i = 0; i <= 4; i++) pts.push({ x: ltr ? i * 150 : SIZE - i * 150, y: clamp((i === k ? ep.y : ep.y + g.rng.range(-170, 170)), 60, SIZE - 60) });
+      var tr = { side: u.side, owner: u, pts: pts, s: 0, sp: 540, hit: {} };
+      tr.len = polyLen(pts);
+      g.trains.push(tr); g.rails.push(tr);
+      say(g, u, '发车');
+    }
+  });
+
+  def({
+    id: 'chess', name: '国际象棋', color: '#f4f1e8', ink: '#111111', role: '爆发', speed: 208,
+    skill: '将军',
+    desc: '对手在 460 以内时，每 3.6 秒把擂台铺成棋盘并「将军」：十字先跟着对手、冲刺前 0.28 秒才锁定，随后先横后竖两段车步冲过去，每被擦到一下 6 点伤害，落定再用盾撞一下（4 点）；冲刺时它碰不到。',
+    stats: { spd: 3, rng: 4, pow: 3, sus: 4 },
+    update: function (g, u, e) {
+      if (u.dash) { dashStep(g, u, e); return; }
+      wander(g, u, e);
+      if (u.cross) { if (u.cross.ttl > 0.28) { u.cross.x = e.x; u.cross.y = e.y; } else u.cross = null; }   // 十字先跟着对手走，冲刺前 0.28 秒才锁死
+      if (dist(u, e) > 460 || !ready(g, u, 'check', 3.6)) return;
+      g.boardT = 2.4;
+      u.noPhys = true; u.mx = u.my = 0; u.vx = u.vy = 0; u.kx = u.ky = 0;      // 起手站定
+      var mark = leadPoint(g, e, 0.2, 10);
+      say(g, u, '将军');
+      u.cross = {
+        kind: 'cross', side: u.side, owner: u, x: mark.x, y: mark.y, r: 0, ttl: 0.55, hits: {},
+        onEnd: function (g2, z) {
+          if (u.cross === z) u.cross = null;
+          if (!u.alive) return;
+          u.dash = { pts: [{ x: z.x, y: u.y }, { x: z.x, y: z.y }], seg: 0, hitSeg: -1 };
+        }
+      };
+      g.zones.push(u.cross);
+    }
+  });
+  function dashStep(g, u, e) {
+    var d = u.dash, pt = d.pts[d.seg], a = ang(u, pt), mv = 1500 * STEP, L = dist(u, pt);
+    u.x += Math.cos(a) * Math.min(mv, L); u.y += Math.sin(a) * Math.min(mv, L);
+    u.aim = a;
+    fx(g, { k: 'ghost', x: u.x, y: u.y, r: u.r, life: 0.18, color: u.type.color });
+    if (dist(u, e) < u.r + e.r + 4 && d.hitSeg !== d.seg) {
+      d.hitSeg = d.seg;
+      hurt(g, e, 6, u);
+      fx(g, { k: 'slash', x: u.x, y: u.y, r: u.r + 30, a0: a - 1.1, a1: a + 1.1, life: 0.18, color: '#ffffff', w: 6 });
+    }
+    if (L < mv + 1) {
+      d.seg++;
+      if (d.seg >= d.pts.length) {
+        u.dash = null; u.noPhys = false;
+        if (e.alive && dist(u, e) < u.r + e.r + 30) { hurt(g, e, 4, u); shove(g, e, ang(u, e), 300); }
+        fx(g, { k: 'ring', x: u.x, y: u.y, r0: u.r, r1: u.r + 50, life: 0.22, color: '#ffffff', w: 4 });
+      }
+    }
+  }
+
+  /* ---------- 成长 ---------- */
+  def({
+    id: 'creditor', name: '债主', color: '#d9b23a', ink: '#3a2a05', role: '成长', speed: 184,
+    skill: '放贷收账',
+    desc: '对手在 480 以内时先给它放一笔 8 块钱的贷款，之后每 3.4 秒收一次账、收的数每次翻倍：8 → 16 → 32 → 64……但它每挨 2 点伤，对方欠的就少 1 块（每次收账至少收 4 块利息），债还清了得隔一会儿才能再放。',
+    stats: { spd: 3, rng: 5, pow: 5, sus: 2 },
+    update: function (g, u, e) {
+      wander(g, u, e);
+      u.aim = ang(u, e);
+      if (u.loanTo && (!u.loanTo.alive || u.loanTo.debt <= 0)) u.loanTo = null;
+      if (dist(u, e) > 480 || !ready(g, u, 'deal', 3.4)) return;   // 得追到能说上话的距离才放贷/收账
+      if (!u.loanTo) {
+        u.loanTo = e; e.loanFrom = u; e.debt = 8;
+        float(g, e.x, e.y - e.r - 24, '贷款 +8', '#ffd84d', 16);
+        say(g, u, '放了一笔贷款');
+      } else {
+        var amt = Math.max(u.loanTo.debt, 4);      // 每次收账至少收 4 块利息：欠债被很快还光的快攻手，也不会一分不用掏
+        say(g, u, '收账 ' + amt);
+        hurt(g, u.loanTo, amt, u, { label: 'LOAN -', big: true, color: '#ffb400' });
+        if (u.loanTo && u.loanTo.alive) u.loanTo.debt = Math.min(amt * 2, 99999);
+      }
+    }
+  });
+
+  return {
+    SIZE: SIZE, STEP: STEP, TYPES: TYPES, ORDER: ORDER, PRE: PRE, PRE_ORDER: PRE_ORDER,
+    create: create, step: step, play: play, unit: unit, ready: ready,
+    hurt: hurt, heal: heal, shove: shove, stun: stun, slow: slow, shoot: shoot, wander: wander,
+    fx: fx, float: float, burst: burst, say: say, later: later,
+    dist: dist, ang: ang, clamp: clamp, lead: lead, aimLead: aimLead, aimShot: aimShot, leadPoint: leadPoint, inRange: inRange, segDist: segDist,
+    blockAdd: blockAdd, explode: explode, polyAt: polyAt, mineZones: mineZones, dropZone: dropZone, healCap: healCap, plankSpot: plankSpot, tide: tide,
+    bandAdd: bandAdd, bandPush: bandPush,
+    BOUNCE_T: BOUNCE_T,
+    PI: PI, TAU: TAU
+  };
+})();
+
+  /* ================= 小球对战 · 渲染 =================
+     只读引擎状态作画：逻辑里没有一行绘制，绘制里不改一个状态。
+     坐标一律用擂台逻辑单位（0~600），由调用方设置变换。 */
+  var BWRender = (function () {
+    'use strict';
+    var PI = Math.PI, TAU = PI * 2, S = 600;
+    var still = false, clock = 0;   // still = 系统要求减少动态效果；clock = 真实时间（毫秒），待机浮动和低血闪烁用
+    var FONT = 'Arial, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif';
+
+    /* ---------- 颜色 ---------- */
+    function hex(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+    // k > 0 往白里掺，k < 0 往黑里掺
+    function mix(h, k) {
+      var c = hex(h), t = k > 0 ? 255 : 0, a = Math.abs(k);
+      return 'rgb(' + Math.round(c[0] + (t - c[0]) * a) + ',' + Math.round(c[1] + (t - c[1]) * a) + ',' + Math.round(c[2] + (t - c[2]) * a) + ')';
+    }
+    function darkInk(T) { return T.ink !== '#ffffff'; }      // 浅色球用深色字
+
+    /* ---------- 徽记：24×24 的单线图形，图鉴和擂台共用 ---------- */
+    var EMBLEM = {
+      boxer: 'M12 4v4.2M12 15.8V20M4 12h4.2M15.8 12H20M6.3 6.3l3 3M14.7 14.7l3 3M17.7 6.3l-3 3M9.3 14.7l-3 3',
+      grinder: 'M12 12L5 5M12 12l7-7M12 12l-7 7M12 12l7 7M12 12m-2.2 0a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0',
+      vampire: 'M5 8c0 6 3 9.5 7 9.5s7-3.5 7-9.5c-2.2 1.6-4.5 2.2-7 2.2S7.2 9.6 5 8zM9 11.5l1.2 5 1.3-3.6M15 11.5l-1.2 5-1.3-3.6',
+      bread: 'M4.5 15.5l11-11a3.2 3.2 0 0 1 4.5 4.5l-11 11a3.2 3.2 0 0 1-4.5-4.5zM8 12l2 2M11 9l2 2M14 6l2 2',
+      tomato: 'M12 8.5a7 6.2 0 1 0 .01 0zM12 8.5V5M12 6.5c1.2-1.8 2.8-2.3 4.5-2M12 7.5c-1-1.5-2.3-2-4-1.8',
+      spikes: 'M12 3l3.2 8.5L12 21l-3.2-9.5zM4.5 10l2 5-2 3zM19.5 10l-2 5 2 3z',
+      hook: 'M17 4v8.5a4 4 0 0 1-8 0v-1.5M9 11l-2.5 2M9 11l2.5 2',
+      trident: 'M12 22V7M7 4v4.5a5 5 0 0 0 10 0V4M12 2l-2.2 2.2L12 6.4l2.2-2.2z',
+      stonespeaker: 'M4 9.5h4l5-4.5v14l-5-4.5H4zM16 9a4.2 4.2 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+      king: 'M3.5 18.5h17M4 16l-1-8 5 4 4-7 4 7 5-4-1 8z',
+      matryoshka: 'M12 3a3.6 3.6 0 0 1 3.6 3.6c0 1.3-.6 2.3-1.5 2.9 2.4 1.2 4.2 3.7 4.2 6.6a3.4 3.4 0 0 1-3.4 3.4H9.1a3.4 3.4 0 0 1-3.4-3.4c0-2.9 1.8-5.4 4.2-6.6a3.5 3.5 0 0 1-1.5-2.9A3.6 3.6 0 0 1 12 3zM9.5 15h5',
+      carpenter: 'M4 20l8.5-8.5M10 8l6.5-4.5L21 8l-4.5 6.5zM3 6.5L6.5 3l3 3L6 9.5z',
+      driftwood: 'M12 12m-8.5 0a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 12m-4.5 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
+      thorns: 'M4 20C8 15 11 9 20 4M9 15.5l-3.5-.5M12 11.5l-.8-3.8M15.5 8l3.8-.3',
+      gum: 'M7 9.5a5 5 0 0 1 10 0c0 1.8-.9 2.8-.9 4.3s1.4 1.6 1.4 3.7a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3c0-2.1 1.4-2.2 1.4-3.7S7 11.3 7 9.5z',
+      web: 'M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4M12 7.5a4.5 4.5 0 0 1 4.5 4.5M12 16.5A4.5 4.5 0 0 1 7.5 12',
+      anchor: 'M12 8.5m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 10.5V20M5.5 13.5a6.5 6.5 0 0 0 13 0M5.5 13.5l-2-.8M5.5 13.5l1.6 1.4M18.5 13.5l2-.8M18.5 13.5l-1.6 1.4',
+      steelcoil: 'M4 6h16M4 18h16M7 6l10 3-10 3 10 3-10 3',
+      blackhole: 'M12 12m-3.2 0a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9',
+      domain: 'M4 4h16v16H4zM9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16',
+      grenade: 'M12 11m-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0M12 4v3M9 4h6',
+      press: 'M4 4h16v4H4zM10 8h4v5h-4zM4 19h16M6 13h12v6H6z',
+      rollinglog: 'M4 8.5a3 4.5 0 0 1 3 4.5M4 8.5h13a3 4.5 0 0 1 0 9H4M4 17.5a3 4.5 0 0 0 3-4.5M11 10.5h5M11 13.5h6',
+      conductor: 'M6 4h12v11H6zM6 15l-2 4h16l-2-4M9.5 8h5M9 19m-1.3 0a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M15 19m-1.3 0a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0',
+      chess: 'M6 4h3v3h2.2V4h1.6v3H15V4h3v5l-2 2v6l2 2v1H6v-1l2-2v-6L6 9z',
+      creditor: 'M12 12m-8.5 0a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 6.5v11M8.5 9.5h5.5a2 2 0 0 1 0 4h-4M8.5 13.5h7',
+      math: 'M7 3.5h10a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM9.5 6.5h5M9.5 12h.01M14.5 12h.01M9.5 16h.01M14.5 16h.01',
+      shuriken: 'M12 2.5l2.6 6.9 6.9 2.6-6.9 2.6-2.6 6.9-2.6-6.9-6.9-2.6 6.9-2.6zM12 12m-1.7 0a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0',
+      boomerang: 'M5 18.5C5 11 11 5 18.5 5M5 18.5l1.2-4.2M18.5 5l-4.2 1.2M8.2 15.2c.3-3.6 3-6.3 6.6-6.6',
+      javelin: 'M4.5 19.5L19 5M19 5l-4.6 1.1M19 5l-1.1 4.6M4.5 19.5l4-1.2M4.5 19.5l1.2 4',
+      rubber: 'M3 15.5C8 10 16 8 21 11M3 15.5m-1.3 0a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0M21 11m-1.3 0a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0',
+      trapper: 'M4 13.5a8 8 0 0 1 16 0M4 13.5l2 2.4 2-2.4 2 2.4 2-2.4 2 2.4 2-2.4 2 2.4 2-2.4M12 11.5m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0',
+      laser: 'M12 13.5l5 7H7zM12 13.5V3.5M8.6 7L12 3.5 15.4 7M5.6 11.4l-2.1-2.1M18.4 11.4l2.1-2.1'
+    };
+    var PRE_MARK = { leech: '吸', split: '裂', poison: '毒' };
+    var MONO = 'SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace';
+    var PATHS = {};
+    function emblem(ctx, id, x, y, size, color, lw) {
+      var d = EMBLEM[id];
+      if (!d || typeof Path2D !== 'function') return;
+      if (!PATHS[id]) PATHS[id] = new Path2D(d);
+      ctx.save();
+      ctx.translate(x - size / 2, y - size / 2);
+      ctx.scale(size / 24, size / 24);
+      ctx.lineWidth = lw || 1.9; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = color;
+      ctx.stroke(PATHS[id]);
+      ctx.restore();
+    }
+
+    /* ---------- 小工具 ---------- */
+    function seg(ctx, x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    function disc(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
+    function label(ctx, text, x, y, size, color, outline) {
+      ctx.font = 'bold ' + size + 'px ' + FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      if (outline) { ctx.lineWidth = Math.max(3, size * 0.28); ctx.strokeStyle = outline; ctx.strokeText(text, x, y); }
+      ctx.fillStyle = color; ctx.fillText(text, x, y);
+    }
+    // 固定星空：有黑洞在场时亮出来
+    var STARS = (function () { var a = [], s = 20261204; for (var i = 0; i < 46; i++) { s = (s * 16807) % 2147483647; var x = s % 600; s = (s * 16807) % 2147483647; var y = s % 600; s = (s * 16807) % 2147483647; a.push({ x: x, y: y, r: 0.8 + (s % 12) / 8, p: (s % 628) / 100 }); } return a; })();
+
+    /* ---------- 球体 ---------- */
+    function baseBall(ctx, T, x, y, r, hit) {
+      var c = T.color, g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.42, r * 0.12, x, y, r);
+      g.addColorStop(0, mix(c, 0.28)); g.addColorStop(0.72, c); g.addColorStop(1, mix(c, -0.22));
+      disc(ctx, x, y, r); ctx.fillStyle = g; ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.07); ctx.strokeStyle = mix(c, -0.5); ctx.stroke();
+      if (hit > 0) { ctx.globalAlpha = Math.min(1, hit / 0.12) * 0.75; disc(ctx, x, y, r); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.globalAlpha = 1; }
+    }
+
+    function unit(ctx, g, u) {
+      var T = u.type, id = T.id, x = u.x, y = u.y, r = u.r, t = g.t, pale = darkInk(T), k;
+      // 影子（跳跃时球抬高，影子留在原地）
+      var lift = u.leap ? Math.sin(Math.min(1, u.leap.t) * PI) * 26 : 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.beginPath(); ctx.ellipse(x + 3, y + r * 0.62, r * 0.92, r * 0.4, 0, 0, TAU); ctx.fill();
+      y -= lift;
+      // 待机（还没开打）时轻轻浮动
+      if (g.t === 0 && !still) y -= 2.5 + 2.5 * Math.sin(clock / 520 + u.side * 2.1 + u.n);
+      // 果冻感：顺着速度方向拉长一点，挨打的一瞬竖着压扁；系统开了「减少动态效果」就不做
+      var vx = u.vx + u.kx, vy = u.vy + u.ky, sq = u.hitT > 0 ? u.hitT / 0.12 : 0;
+      var bq = !still && u.bounceT > 0 ? u.bounceT / (BW.BOUNCE_T || 0.16) : 0;       // 刚撞墙弹开：顺着墙压扁一下（弹球的果冻感）
+      var stx = still ? 0 : Math.min(0.09, Math.max(0, Math.sqrt(vx * vx + vy * vy) - 230) / 2600), wrapped = false;
+      if (sq || stx || bq) {
+        wrapped = true;
+        ctx.save();
+        ctx.translate(x, y);
+        if (stx) { var va = Math.atan2(vy, vx); ctx.rotate(va); ctx.scale(1 + stx, 1 - stx); ctx.rotate(-va); }
+        if (sq) ctx.scale(1 + 0.14 * sq, 1 - 0.14 * sq);
+        if (bq) { var ba = Math.atan2(u.bny, u.bnx); ctx.rotate(ba); ctx.scale(1 - 0.2 * bq, 1 + 0.2 * bq); ctx.rotate(-ba); }
+        ctx.translate(-x, -y);
+      }
+      if (u.slowT > 0) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(160,220,255,0.55)'; disc(ctx, x, y, r + 6); ctx.stroke(); }
+      if (u.poiPool > 0) { ctx.setLineDash([4, 4]); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(125,234,140,0.85)'; disc(ctx, x, y, r + 10); ctx.stroke(); ctx.setLineDash([]); }   // 中毒
+
+      if (id === 'blackhole') {
+        var glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.1);
+        glow.addColorStop(0, 'rgba(64,36,120,0.55)'); glow.addColorStop(1, 'rgba(64,36,120,0)');
+        disc(ctx, x, y, r * 2.1); ctx.fillStyle = glow; ctx.fill();
+        var td = BW.tide ? BW.tide(t, u.n) : 1;      // 引力潮汐：满力的时候绕圈的光更亮
+        for (k = 0; k < 3; k++) {
+          var a0 = -t * (1.6 - k * 0.35) + k * 2.1;
+          ctx.beginPath(); ctx.arc(x, y, r + 13 + k * 8, a0, a0 + 1.5);
+          ctx.strokeStyle = 'rgba(176,140,255,' + ((0.6 - k * 0.15) * (0.45 + 0.55 * td)).toFixed(3) + ')'; ctx.lineWidth = 3 - k * 0.6; ctx.stroke();
+        }
+        disc(ctx, x, y, r + 5 + Math.sin(t * 6) * 1.5); ctx.fillStyle = '#05030a'; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = T.rim; ctx.stroke();
+      } else if (id === 'grinder') {
+        // 刀刃画在本体后面
+        for (k = 0; k < 2; k++) blade(ctx, x, y, r, u.spin + k * PI);
+        baseBall(ctx, T, x, y, r, u.hitT);
+      } else {
+        baseBall(ctx, T, x, y, r, u.hitT);
+      }
+
+      // 各自的挂件
+      if (id === 'bread') club(ctx, x, y, r, u.club);
+      if (id === 'steelcoil' && u.mag > 0) magnet(ctx, x, y, r, t);
+      if (id === 'domain' && u.invuln > 0) { ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(160,190,255,' + (0.55 + 0.35 * Math.sin(t * 18)) + ')'; disc(ctx, x, y, r + 9); ctx.stroke(); }
+      if (id === 'rollinglog' && u.roll > 0) logBody(ctx, x, y, u.dir.a, u.anim);
+      if (id === 'javelin' && !u.spear) spearHeld(ctx, x, y, r, u.aim);
+
+      // 血量数字 + 徽记（分身也是这个球，照常画徽记）
+      var txt = String(Math.max(0, Math.ceil(u.hp))), fs = r * (txt.length > 3 ? 0.34 : (txt.length > 2 ? 0.46 : 0.6));
+      label(ctx, txt, x, y + r * 0.2, fs, T.ink, pale ? null : 'rgba(0,0,0,0.82)');
+      if (EMBLEM[id] && (!u.doll || u.clone)) emblem(ctx, id, x, y - r * 0.5, r * 0.62, T.ink, 2.1);
+      // 前缀角标（主球和分身带）
+      if (g.pre && g.pre[u.side] && (u.main || u.clone)) badge(ctx, x + r * 0.86, y - r * 0.86, g.pre[u.side]);
+      if (id === 'math' && u.expr) exprBox(ctx, u);
+      // 血量环
+      var frac = Math.max(0, Math.min(1, u.hp / u.maxHp));
+      if (frac < 1) {
+        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.strokeStyle = pale ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.8)';
+        ctx.beginPath(); ctx.arc(x, y, r + 4.5, -PI / 2, -PI / 2 + TAU * frac); ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      // 血不到三成：红圈一闪一闪
+      if (frac < 0.3 && u.alive && !still) { ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,81,64,' + (0.4 + 0.3 * Math.sin(clock / 130)) + ')'; disc(ctx, x, y, r + 8); ctx.stroke(); }
+      // 背水一战：触发后外圈一直燃着一圈橙红火环（四点火舌跟着转）
+      if (u.lstand && u.alive) {
+        var lk = still ? 0.7 : 0.6 + 0.4 * Math.sin(clock / 90 + u.n);
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,138,60,' + (0.2 + 0.55 * lk) + ')'; disc(ctx, x, y, r + 13); ctx.stroke();
+        ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+        for (k = 0; k < 4; k++) { var fa = t * 3 + k * PI / 2; seg(ctx, x + Math.cos(fa) * (r + 13), y + Math.sin(fa) * (r + 13), x + Math.cos(fa) * (r + 13 + 10 * lk), y + Math.sin(fa) * (r + 13 + 10 * lk)); }
+        ctx.lineCap = 'butt';
+      }
+      // 侧闪：身后拉出三道白线
+      if (u.dodgeT > 0) {
+        var da = Math.atan2(u.my, u.mx) + PI, k2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        for (k2 = -1; k2 <= 1; k2++) { var oa = da + k2 * 0.45; seg(ctx, x + Math.cos(oa) * (r + 4), y + Math.sin(oa) * (r + 4), x + Math.cos(oa) * (r + 28), y + Math.sin(oa) * (r + 28)); }
+        ctx.lineCap = 'butt';
+      }
+      // 朝向
+      if (!pale || id !== 'web') { disc(ctx, x + Math.cos(u.aim) * (r - 7), y + Math.sin(u.aim) * (r - 7), 2.6); ctx.fillStyle = pale ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.75)'; ctx.fill(); }
+      // 眩晕
+      if (u.stun > 0) for (k = 0; k < 3; k++) { var sa = t * 7 + k * TAU / 3; disc(ctx, x + Math.cos(sa) * (r + 6), y - r * 0.7 + Math.sin(sa) * 5, 3); ctx.fillStyle = '#ffe14d'; ctx.fill(); }
+      // 欠债牌
+      if (u.debt > 0) tag(ctx, '欠 ' + Math.round(u.debt), x, y - r - 30, '#ffd84d', '#3a2a05');
+      if (wrapped) ctx.restore();
+    }
+    function blade(ctx, x, y, r, a) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(r - 6, -7); ctx.lineTo(r + 32, -1.5); ctx.lineTo(r + 32, 1.5); ctx.lineTo(r - 6, 7); ctx.closePath();
+      ctx.fillStyle = '#eef1f4'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#4a5058'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r + 18, a * 0 - 0.75, 0); ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 13; ctx.stroke();
+      ctx.restore();
+    }
+    function club(ctx, x, y, r, a) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      var L = r + 98, w = 15, k;
+      ctx.beginPath();
+      ctx.moveTo(r - 8, -w / 2); ctx.lineTo(L - w / 2, -w / 2); ctx.arc(L - w / 2, 0, w / 2, -PI / 2, PI / 2); ctx.lineTo(r - 8, w / 2); ctx.closePath();
+      ctx.fillStyle = '#d99a3e'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#7a4e0e'; ctx.stroke();
+      ctx.strokeStyle = '#8a5a12'; ctx.lineWidth = 1.6;
+      for (k = 0; k < 5; k++) { var px = r + 14 + k * 19; seg(ctx, px, -4.5, px + 7, 4.5); }
+      ctx.restore();
+    }
+    function magnet(ctx, x, y, r, t) {
+      var k, d;
+      ctx.lineWidth = 2.5;
+      for (k = 0; k < 4; k++) {
+        d = 150 - ((t * 190 + k * 37) % 150);
+        ctx.strokeStyle = 'rgba(255,90,70,' + (0.55 * (1 - d / 150) + 0.08) + ')';
+        disc(ctx, x, y, r + 10 + d); ctx.stroke();
+      }
+    }
+    function logBody(ctx, x, y, a, anim) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.fillStyle = '#a8561f'; ctx.strokeStyle = '#4a2208'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.rect(-70, -25, 140, 50); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9a066'; disc(ctx, 70, 0, 25); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(40,18,4,0.7)'; disc(ctx, 70, 0, 15); ctx.stroke(); disc(ctx, 70, 0, 7); ctx.stroke();
+      var off = (anim * 260) % 22;
+      ctx.beginPath();
+      for (var k = -1; k < 7; k++) { var px = -70 + k * 22 + off; if (px < -66) continue; ctx.moveTo(px, -25); ctx.lineTo(px, 25); }
+      ctx.strokeStyle = 'rgba(40,18,4,0.45)'; ctx.stroke();
+      ctx.restore();
+    }
+    function tag(ctx, text, x, y, bg, fg) {
+      ctx.font = 'bold 15px ' + FONT;
+      var w = ctx.measureText(text).width + 14;
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.rect(x - w / 2, y - 11, w, 22); ctx.fill();
+      ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + 1);
+    }
+    // 前缀角标：球右上角的小圆牌，一个字
+    function badge(ctx, x, y, pre) {
+      var P = BW.PRE[pre];
+      disc(ctx, x, y, 11); ctx.fillStyle = P.color; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#08090b'; ctx.stroke();
+      label(ctx, PRE_MARK[pre], x, y + 0.5, 13, '#08090b', null);
+    }
+    // 数理球头顶的算式框：开炮前先亮 0.9 秒，打出去后再留 0.4 秒。贴着擂台顶时自动挪到球下方，不会被画布裁掉
+    function exprBox(ctx, u) {
+      var e = u.expr, k = e.t > 0 ? Math.min(1, (0.9 - e.t) / 0.1) : Math.max(0, 1 + e.t / 0.4);
+      if (k <= 0) return;
+      ctx.globalAlpha = k;
+      ctx.font = 'bold 17px ' + MONO;
+      var tail = ' = ' + e.val, w1 = ctx.measureText(e.text).width, w = w1 + ctx.measureText(tail).width + 22;
+      var x = BW.clamp(u.x, w / 2 + 6, S - w / 2 - 6);
+      var above = u.y - u.r - 38 >= 20, y = above ? u.y - u.r - 38 : u.y + u.r + 30;   // 优先放球上方，放不下就放球下方
+      y += (above ? 1 : -1) * (1 - k) * 6;
+      ctx.fillStyle = 'rgba(8,14,10,0.95)'; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 14, w, 28, 6); else ctx.rect(x - w / 2, y - 14, w, 28);
+      ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#b9d2c3'; ctx.stroke();
+      // 指向球的小三角
+      ctx.beginPath();
+      if (above) { ctx.moveTo(x - 6, y + 14); ctx.lineTo(x + 6, y + 14); ctx.lineTo(BW.clamp(u.x, x - w / 2 + 8, x + w / 2 - 8), y + 21); }
+      else { ctx.moveTo(x - 6, y - 14); ctx.lineTo(x + 6, y - 14); ctx.lineTo(BW.clamp(u.x, x - w / 2 + 8, x + w / 2 - 8), y - 21); }
+      ctx.closePath(); ctx.fillStyle = '#0b1f16'; ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff'; ctx.fillText(e.text, x - w / 2 + 11, y + 1);
+      ctx.fillStyle = '#7dea8c'; ctx.fillText(tail, x - w / 2 + 11 + w1, y + 1);
+      ctx.textAlign = 'center'; ctx.globalAlpha = 1;
+    }
+
+    /* ---------- 场地 ---------- */
+    function block(ctx, b) {
+      var oak = b.style !== 'driftwood', k;
+      ctx.fillStyle = oak ? '#b98045' : '#e9dcc0';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = oak ? '#6f4a22' : '#a08c60';
+      ctx.strokeRect(b.x + 1.25, b.y + 1.25, b.w - 2.5, b.h - 2.5);
+      ctx.lineWidth = 1.2; ctx.strokeStyle = oak ? 'rgba(70,42,14,0.5)' : 'rgba(120,95,55,0.35)';
+      if (b.w > b.h) for (k = 1; k < 3; k++) seg(ctx, b.x + 6, b.y + b.h * k / 3, b.x + b.w - 6, b.y + b.h * k / 3);
+      else for (k = 1; k < 3; k++) seg(ctx, b.x + b.w * k / 3, b.y + 6, b.x + b.w * k / 3, b.y + b.h - 6);
+      var hurt = 1 - b.hp / b.maxHp;
+      if (hurt > 0.05) {
+        ctx.globalAlpha = Math.min(1, hurt * 1.4); ctx.strokeStyle = '#1a0e04'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(b.x + b.w * 0.2, b.y + 3); ctx.lineTo(b.x + b.w * 0.45, b.y + b.h * 0.55); ctx.lineTo(b.x + b.w * 0.3, b.y + b.h - 3);
+        if (hurt > 0.5) { ctx.moveTo(b.x + b.w * 0.8, b.y + 3); ctx.lineTo(b.x + b.w * 0.6, b.y + b.h * 0.5); ctx.lineTo(b.x + b.w * 0.78, b.y + b.h - 3); }
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    }
+    // 橡胶带：两头钉在墙上的一条黄带子，被打中的地方鼓起来一道弯（bend 在引擎里记）
+    function band(ctx, b, t) {
+      var fade = Math.min(1, b.ttl / 0.8), k = b.bend ? Math.max(0, 1 - (t - b.bend.t) / 0.4) : 0;
+      var qx = null, qy = null;
+      if (k > 0) {
+        var amp = b.bend.amp * k * (0.65 + 0.35 * Math.sin((t - b.bend.t) * 46));
+        qx = b.bend.x + b.bend.nx * amp * 2.4; qy = b.bend.y + b.bend.ny * amp * 2.4;
+      }
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = '#7a5c10';
+      disc(ctx, b.ax, b.ay, 5); ctx.fill(); disc(ctx, b.bx, b.by, 5); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(b.ax, b.ay);
+      if (qx === null) ctx.lineTo(b.bx, b.by); else ctx.quadraticCurveTo(qx, qy, b.bx, b.by);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(122,90,10,0.85)'; ctx.stroke();
+      ctx.lineWidth = 4.2; ctx.strokeStyle = '#f2c53c'; ctx.stroke();
+      ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(255,246,190,0.9)'; ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
+    }
+    // 标枪：手里握着的（朝着瞄准方向）和插在场上的（尾部朝外、枪头插进去）
+    function spearHeld(ctx, x, y, r, a) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.lineCap = 'round';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#b08a5c'; seg(ctx, r - 6, 0, r + 30, 0);
+      ctx.lineWidth = 4.4; ctx.strokeStyle = '#eef1f4'; seg(ctx, r + 20, 0, r + 38, 0);
+      ctx.beginPath(); ctx.moveTo(r + 46, 0); ctx.lineTo(r + 36, -4.5); ctx.lineTo(r + 36, 4.5); ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 1.8; ctx.strokeStyle = '#d9c49a'; seg(ctx, r - 6, 0, r - 12, -3.5); seg(ctx, r - 6, 0, r - 12, 3.5);
+      ctx.lineCap = 'butt'; ctx.restore();
+    }
+    function spearStuck(ctx, sp) {
+      ctx.save(); ctx.translate(sp.x, sp.y); ctx.rotate(sp.a); ctx.lineCap = 'round';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#b08a5c'; seg(ctx, -32, 0, 6, 0);
+      ctx.lineWidth = 4; ctx.strokeStyle = '#eef1f4'; seg(ctx, -8, 0, 8, 0);
+      ctx.beginPath(); ctx.moveTo(9, -1.1); ctx.lineTo(14, 0); ctx.lineTo(9, 1.1); ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 1.8; ctx.strokeStyle = '#d9c49a'; seg(ctx, -32, 0, -38, -4); seg(ctx, -32, 0, -38, 4);
+      ctx.lineCap = 'butt'; ctx.restore();
+    }
+    function rail(ctx, tr, on) {
+      var pts = tr.pts, i;
+      ctx.save(); ctx.globalAlpha = on ? 0.9 : 0.26;
+      ctx.lineWidth = 6; ctx.strokeStyle = '#6b4a2b'; ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#d0d0d0';
+      [-1.8, 1.8].forEach(function (o) { ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y + o); for (var k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y + o); ctx.stroke(); });
+      ctx.restore();
+    }
+    function train(ctx, tr, t) {
+      var k;
+      for (k = 2; k >= 0; k--) {
+        var sk = tr.s - k * 54;
+        if (sk < 0 || sk > tr.len) continue;
+        var pt = BW.polyAt(tr.pts, sk);
+        ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(pt.a);
+        if (k === 0) {   // 车头的烟
+          for (var s = 0; s < 3; s++) { var ph = (t * 2.2 + s * 0.33) % 1; disc(ctx, 30 + ph * 34, -12 - ph * 22, 5 + ph * 8); ctx.fillStyle = 'rgba(220,220,220,' + (0.5 * (1 - ph)) + ')'; ctx.fill(); }
+        }
+        ctx.fillStyle = k === 0 ? '#a0622a' : '#7a4a22'; ctx.strokeStyle = '#221208'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.rect(-23, -14, 46, 26); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = k === 0 ? '#ffd25a' : '#c98a45'; ctx.fillRect(-23, -14, 46, 5);
+        if (k === 0) { ctx.fillStyle = '#ffe9a8'; ctx.fillRect(12, -4, 8, 9); }
+        ctx.fillStyle = '#1a1a1a'; disc(ctx, -12, 13, 5); ctx.fill(); disc(ctx, 12, 13, 5); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function zone(ctx, z, t) {
+      var k;
+      if (z.kind === 'web') {
+        ctx.globalAlpha = Math.min(1, z.ttl) * 0.85; ctx.lineWidth = 1.5; ctx.strokeStyle = '#f4f4f4';
+        seg(ctx, z.x, z.y, z.x2, z.y2);
+        disc(ctx, z.x2, z.y2, 3); ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (z.kind === 'thorn') {
+        var a = Math.atan2(z.y2 - z.y, z.x2 - z.x), fade = Math.min(1, z.ttl), grow = Math.min(1, (8 - z.ttl) * 5);
+        ctx.globalAlpha = fade;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 7; ctx.strokeStyle = '#1b5e2a'; seg(ctx, z.x, z.y, z.x + (z.x2 - z.x) * grow, z.y + (z.y2 - z.y) * grow);
+        ctx.lineWidth = 3.6; ctx.strokeStyle = '#46c45e'; seg(ctx, z.x, z.y, z.x + (z.x2 - z.x) * grow, z.y + (z.y2 - z.y) * grow);
+        ctx.lineWidth = 1.6; ctx.strokeStyle = '#46c45e';
+        for (k = 1; k <= 3; k++) {
+          var p = k / 4, bx = z.x + (z.x2 - z.x) * p * grow, by = z.y + (z.y2 - z.y) * p * grow, sa = a + (k % 2 ? 1.9 : -1.9);
+          seg(ctx, bx, by, bx + Math.cos(sa) * 9, by + Math.sin(sa) * 9);
+        }
+        ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
+      } else if (z.kind === 'gum') {
+        ctx.globalAlpha = Math.min(1, z.ttl / 1.5);
+        ctx.fillStyle = '#6fd6c4'; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.78, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(z.x - z.r * 0.3, z.y - z.r * 0.3, z.r * 0.28, z.r * 0.16, -0.6, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (z.kind === 'tele') {
+        var p = 1 - z.ttl / (z.style === 'press' ? 0.6 : 0.55);
+        if (z.style === 'wood') {
+          ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 30); ctx.lineWidth = 2.5; ctx.strokeStyle = '#e3b070'; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -t * 60;
+          disc(ctx, z.x, z.y, z.r); ctx.stroke(); ctx.setLineDash([]);
+          ctx.lineWidth = 1.4; seg(ctx, z.x - z.r, z.y - z.r, z.x + z.r, z.y + z.r); seg(ctx, z.x - z.r, z.y + z.r, z.x + z.r, z.y - z.r);
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.09)'; disc(ctx, z.x, z.y, z.r); ctx.fill();
+          ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.setLineDash([12, 9]); ctx.lineDashOffset = t * 50; disc(ctx, z.x, z.y, z.r); ctx.stroke(); ctx.setLineDash([]);
+          ctx.lineWidth = 1.4; seg(ctx, z.x - 16, z.y, z.x + 16, z.y); seg(ctx, z.x, z.y - 16, z.x, z.y + 16);
+          ctx.lineWidth = 3; disc(ctx, z.x, z.y, z.r * (1 - p)); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      } else if (z.kind === 'nade') {
+        k = 1 - z.ttl / 0.65;
+        ctx.fillStyle = 'rgba(255,255,255,0.07)'; disc(ctx, z.x, z.y, z.r); ctx.fill();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; disc(ctx, z.x, z.y, z.r * (1.2 - 0.2 * k)); ctx.stroke();
+        var gx = z.x0 + (z.x - z.x0) * k, gy = z.y0 + (z.y - z.y0) * k - Math.sin(k * PI) * 70;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(z.x0 + (z.x - z.x0) * k, z.y0 + (z.y - z.y0) * k, 8, 4, 0, 0, TAU); ctx.fill();
+        disc(ctx, gx, gy, 9); ctx.fillStyle = '#2e7d32'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0d3d12'; ctx.stroke();
+        ctx.fillStyle = '#9ad98d'; disc(ctx, gx - 3, gy - 3, 2.6); ctx.fill();
+      } else if (z.kind === 'cross') {
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,70,56,0.9)';
+        seg(ctx, 0, z.y, S, z.y); seg(ctx, z.x, 0, z.x, S);
+        disc(ctx, z.x, z.y, 44 + Math.sin(t * 20) * 4); ctx.stroke();
+        ctx.lineWidth = 1.2; seg(ctx, z.x - 60, z.y, z.x - 28, z.y); seg(ctx, z.x + 28, z.y, z.x + 60, z.y); seg(ctx, z.x, z.y - 60, z.x, z.y - 28); seg(ctx, z.x, z.y + 28, z.x, z.y + 60);
+      } else if (z.kind === 'trap') {
+        // 捕兽夹：埋下时虚线圈从大收到位；埋好后是一个带齿的圆盘 + 十字，明显能看见；快消失时闪
+        var arm = z.arm ? Math.min(1, z.age / z.arm) : 1, blink = z.ttl < 1.5 ? (Math.sin(t * 22) > 0 ? 1 : 0.35) : 1;
+        ctx.globalAlpha = Math.min(1, z.age / 0.15) * blink;
+        var tr = z.r * (1.25 - 0.25 * arm);
+        ctx.setLineDash([7, 6]); ctx.lineDashOffset = t * 14; ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(217,204,255,0.75)';
+        disc(ctx, z.x, z.y, tr); ctx.stroke(); ctx.setLineDash([]);
+        // 夹盘：实心圆 + 一圈齿
+        ctx.fillStyle = 'rgba(40,28,70,0.9)'; disc(ctx, z.x, z.y, 17); ctx.fill();
+        ctx.lineWidth = 2.2; ctx.strokeStyle = arm < 1 ? '#7a62b8' : '#c9b3ff'; ctx.stroke();
+        ctx.lineWidth = 2;
+        for (var n = 0; n < 8; n++) { var na = n * PI / 4 + (arm < 1 ? t * 6 : 0); seg(ctx, z.x + Math.cos(na) * 17, z.y + Math.sin(na) * 17, z.x + Math.cos(na) * 22, z.y + Math.sin(na) * 22); }
+        ctx.lineWidth = 1.4; seg(ctx, z.x - 6, z.y, z.x + 6, z.y); seg(ctx, z.x, z.y - 6, z.x, z.y + 6);
+        ctx.globalAlpha = 1;
+      } else if (z.kind === 'emitter') {
+        ctx.save(); ctx.translate(z.x, z.y); ctx.rotate(PI / 4);
+        ctx.fillStyle = '#2a0a26'; ctx.strokeStyle = '#ff8af0'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.rect(-7, -7, 14, 14); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 9 + z.x * 0.05); ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.rect(-3, -3, 6, 6); ctx.fill();
+        ctx.restore(); ctx.globalAlpha = 1;
+      } else if (z.kind === 'laser') {
+        var fl = 0.75 + 0.25 * Math.sin(t * 40 + z.x2), fade = Math.min(1, z.ttl / 0.4);
+        ctx.globalAlpha = 0.22 * fl * fade; ctx.lineWidth = 9; ctx.strokeStyle = '#ff5bea'; seg(ctx, z.x, z.y, z.x2, z.y2);
+        ctx.globalAlpha = (0.55 + 0.35 * fl) * fade; ctx.lineWidth = 3; ctx.strokeStyle = '#ff8af0'; seg(ctx, z.x, z.y, z.x2, z.y2);
+        ctx.globalAlpha = 0.95 * fade; ctx.lineWidth = 1.3; ctx.strokeStyle = '#ffffff'; seg(ctx, z.x, z.y, z.x2, z.y2);
+        var ph = (t * 0.9 + z.y2 * 0.003) % 1;                       // 光束上跑着的小亮点
+        disc(ctx, z.x + (z.x2 - z.x) * ph, z.y + (z.y2 - z.y) * ph, 2.6); ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function projectile(ctx, g, p) {
+      var a = Math.atan2(p.vy, p.vx), owner = p.owner;
+      if (p.kind === 'hook' && p.pts) {
+        // 线越旧越淡：球到第一个弹点那一段最淡，最后一段最亮——几根线同时在天上飞时不会糊成一张网
+        ctx.lineWidth = 2;
+        for (var i = 0; i < p.pts.length; i++) {
+          var q = p.pts[i], r = i < p.pts.length - 1 ? p.pts[i + 1] : p;
+          ctx.strokeStyle = 'rgba(79,195,217,' + (0.22 + 0.6 * ((i + 1) / p.pts.length)).toFixed(3) + ')';
+          seg(ctx, q.x, q.y, r.x, r.y);
+        }
+      }
+      if (p.kind === 'anchor' || p.kind === 'trident') {
+        ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.strokeStyle = p.kind === 'anchor' ? 'rgba(200,208,220,0.75)' : 'rgba(120,230,210,0.7)';
+        seg(ctx, owner.x, owner.y, p.x, p.y); ctx.setLineDash([]);
+      }
+      if (p.kind === 'spike') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
+        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-9, -6); ctx.lineTo(-5, 0); ctx.lineTo(-9, 6); ctx.closePath();
+        ctx.fillStyle = p.color; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#7a0a04'; ctx.stroke(); ctx.restore();
+      } else if (p.kind === 'arrow') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
+        ctx.lineWidth = 2.6; ctx.strokeStyle = p.color; seg(ctx, -12, 0, 10, 0);
+        ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(7, -4); ctx.lineTo(7, 4); ctx.closePath(); ctx.fillStyle = '#e9eef2'; ctx.fill();
+        seg(ctx, -12, 0, -15, -4); seg(ctx, -12, 0, -15, 4); ctx.restore();
+      } else if (p.kind === 'note') {
+        disc(ctx, p.x, p.y, 5.5); ctx.fillStyle = p.color; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = p.color; seg(ctx, p.x + 5, p.y, p.x + 5, p.y - 15); seg(ctx, p.x + 5, p.y - 15, p.x + 12, p.y - 11);
+      } else if (p.kind === 'orb') {
+        var og = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, 13); og.addColorStop(0, '#ffffff'); og.addColorStop(0.4, '#7aa0ff'); og.addColorStop(1, 'rgba(74,125,255,0)');
+        disc(ctx, p.x, p.y, 13); ctx.fillStyle = og; ctx.fill();
+      } else if (p.kind === 'spring') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.lineWidth = 2.6; ctx.strokeStyle = '#eef1f4'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(-16, 0); for (var k = 0; k < 5; k++) ctx.lineTo(-16 + (k + 0.5) * 6.4, k % 2 ? 8 : -8); ctx.lineTo(16, 0); ctx.stroke(); ctx.restore();
+      } else if (p.kind === 'hook') {
+        ctx.lineWidth = 3.5; ctx.strokeStyle = '#e8fbff'; ctx.beginPath(); ctx.arc(p.x, p.y, 10, a - 0.2, a + 2.6); ctx.stroke();
+      } else if (p.kind === 'anchor') {
+        emblem(ctx, 'anchor', p.x, p.y, 34, '#e6edf5', 2.3);
+      } else if (p.kind === 'trident') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a + PI / 2); emblem(ctx, 'trident', 0, 0, 36, '#dffff8', 2.2); ctx.restore();
+      } else if (p.kind === 'log') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = '#efe2c4'; ctx.strokeStyle = '#7a6438'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-24, -8, 48, 16, 5) : ctx.rect(-24, -8, 48, 16); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 1.2; seg(ctx, -12, -8, -12, 8); seg(ctx, 6, -8, 6, 8); ctx.restore();
+      } else if (p.kind === 'biggum') {
+        disc(ctx, p.x, p.y, 13); ctx.fillStyle = '#7fe0cf'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0c6b5e'; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)'; disc(ctx, p.x - 4, p.y - 4, 3.4); ctx.fill();
+      } else if (p.kind === 'rang') {
+        // 回旋镖：粗描边的 V 形，自转
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(-14, -9); ctx.lineTo(0, 4); ctx.lineTo(14, -9);
+        ctx.lineWidth = 9; ctx.strokeStyle = '#5a3208'; ctx.stroke();
+        ctx.lineWidth = 5.5; ctx.strokeStyle = p.color; ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'shuriken') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.beginPath();
+        for (var q = 0; q < 4; q++) { var qa = q * PI / 2; ctx.lineTo(Math.cos(qa) * 15, Math.sin(qa) * 15); ctx.lineTo(Math.cos(qa + PI / 4) * 4.5, Math.sin(qa + PI / 4) * 4.5); }
+        ctx.closePath(); ctx.fillStyle = '#f4f4f4'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = '#1a1a1a'; ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'spear') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a); ctx.lineCap = 'round';
+        ctx.lineWidth = 3; ctx.strokeStyle = '#b08a5c'; seg(ctx, -24, 0, 10, 0);
+        ctx.lineWidth = 4.4; ctx.strokeStyle = '#eef1f4'; seg(ctx, 2, 0, 17, 0);
+        ctx.beginPath(); ctx.moveTo(27, 0); ctx.lineTo(16, -5); ctx.lineTo(16, 5); ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.lineWidth = 1.8; ctx.strokeStyle = '#d9c49a'; seg(ctx, -24, 0, -31, -4); seg(ctx, -24, 0, -31, 4);
+        ctx.lineCap = 'butt'; ctx.restore();
+      } else if (p.kind === 'answer') {
+        // 数理球的答案炮弹：数字越大弹越大；外圈再描一道颜色（小数冷色、大数暖色），一眼看得出轻重
+        var hot = p.val >= 30, mid = p.val >= 12;
+        disc(ctx, p.x, p.y, p.r + 3); ctx.fillStyle = hot ? '#ff5140' : (mid ? '#ffb400' : '#7fc9ff'); ctx.fill();
+        disc(ctx, p.x, p.y, p.r); ctx.fillStyle = '#f4fff8'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#0b1f16'; ctx.stroke();
+        label(ctx, String(p.val), p.x, p.y + 1, p.r * (String(p.val).length > 2 ? 0.7 : 0.95), '#0b1f16', null);
+      } else {
+        disc(ctx, p.x, p.y, p.r); ctx.fillStyle = p.color; ctx.fill();
+      }
+    }
+
+    function fx(ctx, o) {
+      var k = o.age / o.life;
+      if (o.k === 'txt') {
+        ctx.globalAlpha = 1 - k * k;
+        label(ctx, o.text, o.x, o.y - 42 * k, o.size, o.color, 'rgba(0,0,0,0.85)');
+      } else if (o.k === 'p') {
+        ctx.globalAlpha = 1 - k;
+        disc(ctx, o.x + o.vx * o.age * 0.7, o.y + o.vy * o.age * 0.7, o.size * (1 - k * 0.6)); ctx.fillStyle = o.color; ctx.fill();
+      } else if (o.k === 'ring') {
+        ctx.globalAlpha = 1 - k; ctx.lineWidth = Math.max(1, o.w * (1 - k * 0.7));
+        disc(ctx, o.x, o.y, o.r0 + (o.r1 - o.r0) * (1 - (1 - k) * (1 - k))); ctx.strokeStyle = o.color; ctx.stroke();
+      } else if (o.k === 'slash') {
+        ctx.globalAlpha = 1 - k; ctx.lineCap = 'round'; ctx.lineWidth = o.w * (1 - k * 0.6);
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, o.a0, o.a1); ctx.strokeStyle = o.color; ctx.stroke(); ctx.lineCap = 'butt';
+      } else if (o.k === 'bolt') {
+        ctx.globalAlpha = 1 - k * k;
+        ctx.beginPath(); ctx.moveTo(o.x + 26, o.y - 270); ctx.lineTo(o.x + 4, o.y - 170); ctx.lineTo(o.x + 22, o.y - 150); ctx.lineTo(o.x - 6, o.y - 40); ctx.lineTo(o.x, o.y);
+        ctx.lineWidth = 7; ctx.strokeStyle = '#ffe14d'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      } else if (o.k === 'frame') {
+        var sc = 1 + 0.7 * Math.max(0, 1 - k * 4);
+        ctx.save(); ctx.translate(o.x, o.y); ctx.scale(sc, sc); ctx.globalAlpha = 1 - k * k;
+        ctx.lineCap = 'round'; ctx.lineWidth = 13; ctx.strokeStyle = '#3a220c';
+        seg(ctx, -o.s, -o.s, o.s, o.s); seg(ctx, -o.s, o.s, o.s, -o.s);
+        ctx.lineWidth = 9; ctx.strokeStyle = o.color;
+        seg(ctx, -o.s, -o.s, o.s, o.s); seg(ctx, -o.s, o.s, o.s, -o.s);
+        ctx.lineCap = 'butt'; ctx.restore();
+      } else if (o.k === 'bounce') {
+        // 撞墙：贴着墙闪出一道弧形冲击纹，再往外散三道短线
+        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.a);
+        ctx.globalAlpha = 0.8 * (1 - k); ctx.lineCap = 'round'; ctx.lineWidth = 3 * (1 - k) + 1; ctx.strokeStyle = o.color;
+        ctx.beginPath(); ctx.arc(0, 0, 10 + 16 * k, -PI * 0.42, PI * 0.42); ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        for (var n = -1; n <= 1; n++) { var na = n * 0.55; seg(ctx, Math.cos(na) * (20 + 22 * k), Math.sin(na) * (20 + 22 * k), Math.cos(na) * (30 + 30 * k), Math.sin(na) * (30 + 30 * k)); }
+        ctx.lineCap = 'butt'; ctx.restore();
+      } else if (o.k === 'ghost') {
+        ctx.globalAlpha = 0.4 * (1 - k); disc(ctx, o.x, o.y, o.r); ctx.fillStyle = o.color; ctx.fill();
+      } else if (o.k === 'snap') {
+        // 捕兽夹合拢：紫色环猛地往里收，再炸开一圈白齿
+        var kk = 1 - (1 - k) * (1 - k), ss = o.s * (1 - 0.62 * kk);
+        ctx.globalAlpha = 1 - k; ctx.lineCap = 'round';
+        ctx.lineWidth = 7 * (1 - k) + 2; ctx.strokeStyle = '#c9b3ff'; disc(ctx, o.x, o.y, ss); ctx.stroke();
+        ctx.lineWidth = 3.5 * (1 - k) + 1; ctx.strokeStyle = '#ffffff';
+        for (var n = 0; n < 8; n++) { var na = n * PI / 4 + PI / 8; seg(ctx, o.x + Math.cos(na) * ss, o.y + Math.sin(na) * ss, o.x + Math.cos(na) * ss * 0.4, o.y + Math.sin(na) * ss * 0.4); }
+        ctx.lineCap = 'butt';
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    /* ---------- 整个擂台 ---------- */
+    function draw(ctx, g, quiet, now) {
+      var i, u, hasHole = false;
+      still = !!quiet; clock = now || clock;
+      ctx.save();
+      if (g.shake > 0 && !still) { var s = g.shake * 9; ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
+      ctx.fillStyle = '#08090b'; ctx.fillRect(-20, -20, S + 40, S + 40);
+      for (i = 0; i < g.units.length; i++) if (g.units[i].alive && g.units[i].type.id === 'blackhole') hasHole = true;
+      if (hasHole) for (i = 0; i < STARS.length; i++) { var st = STARS[i]; ctx.globalAlpha = 0.3 + 0.35 * (0.5 + 0.5 * Math.sin(g.t * 2 + st.p)); disc(ctx, st.x, st.y, st.r); ctx.fillStyle = '#ffffff'; ctx.fill(); }
+      ctx.globalAlpha = 1;
+
+      if (g.gridT > 0) {       // 无敌领域：只罩住领域球身边这一圈
+        var dm = null, gr, gx, gy;
+        for (i = 0; i < g.units.length; i++) if (g.units[i].alive && g.units[i].type.id === 'domain' && g.units[i].invuln > 0) dm = g.units[i];
+        gr = dm && dm.gridR ? dm.gridR : 340; gx = dm ? dm.x : S / 2; gy = dm ? dm.y : S / 2;
+        var ga = Math.min(1, g.gridT / 0.3) * (0.8 + 0.2 * Math.sin(g.t * 10));
+        ctx.save();
+        ctx.beginPath(); ctx.arc(gx, gy, gr, 0, TAU); ctx.clip();
+        ctx.globalAlpha = 0.17 * ga; ctx.fillStyle = '#4a7dff';
+        for (i = 0; i < 3; i++) for (var j = 0; j < 3; j++) if ((i + j) % 2 === 0) ctx.fillRect(i * 200, j * 200, 200, 200);
+        ctx.globalAlpha = 0.6 * ga; ctx.lineWidth = 2; ctx.strokeStyle = '#86a8ff';
+        for (i = 1; i < 3; i++) { seg(ctx, i * 200, 0, i * 200, S); seg(ctx, 0, i * 200, S, i * 200); }
+        ctx.restore();
+        ctx.globalAlpha = 0.75 * ga; ctx.lineWidth = 2; ctx.strokeStyle = '#86a8ff'; disc(ctx, gx, gy, gr); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (g.boardT > 0) {      // 国际象棋：棋盘
+        var ba = Math.min(1, g.boardT / 0.25, (2.4 - g.boardT) / 0.2);
+        ctx.globalAlpha = 0.85 * Math.max(0, ba);
+        for (i = 0; i < 6; i++) for (j = 0; j < 6; j++) { ctx.fillStyle = (i + j) % 2 ? '#2c2c2c' : '#d6d6d6'; ctx.fillRect(i * 100, j * 100, 100, 100); }
+        ctx.globalAlpha = 1;
+      }
+      for (i = 0; i < g.rails.length; i++) rail(ctx, g.rails[i], g.trains.indexOf(g.rails[i]) >= 0);
+      for (i = 0; i < g.blocks.length; i++) block(ctx, g.blocks[i]);
+      for (i = 0; i < g.zones.length; i++) zone(ctx, g.zones[i], g.t);
+      for (i = 0; i < g.bands.length; i++) band(ctx, g.bands[i], g.t);
+      for (i = 0; i < g.units.length; i++) if (g.units[i].alive && g.units[i].spear) spearStuck(ctx, g.units[i].spear);
+
+      // 墙上的尖刺
+      var sp = g.spiked[0] && g.spiked[0].alive ? g.spiked[0] : (g.spiked[1] && g.spiked[1].alive ? g.spiked[1] : null), x;
+      if (sp) {
+        ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#7a0a04'; ctx.lineWidth = 1.2;
+        for (x = 30; x < S; x += 40) {
+          tri(ctx, x - 10, 0, x + 10, 0, x, 24); tri(ctx, x - 10, S, x + 10, S, x, S - 24);
+          tri(ctx, 0, x - 10, 0, x + 10, 24, x); tri(ctx, S, x - 10, S, x + 10, S - 24, x);
+        }
+      }
+
+      for (i = 0; i < g.waves.length; i++) {
+        var w = g.waves[i], wa = Math.max(0, 1 - w.r / w.max);
+        ctx.lineWidth = 3 + 10 * wa; ctx.strokeStyle = 'rgba(255,255,255,' + (0.9 * wa + 0.1) + ')'; disc(ctx, w.x, w.y, w.r); ctx.stroke();
+      }
+
+      var live = [];
+      for (i = 0; i < g.units.length; i++) if (g.units[i].alive) live.push(g.units[i]);
+      live.sort(function (a, b) { return a.y - b.y; });
+      for (i = 0; i < g.fx.length; i++) if (g.fx[i].k === 'ghost') fx(ctx, g.fx[i]);      // 残影垫在球下面
+      for (i = 0; i < live.length; i++) unit(ctx, g, live[i]);
+      for (i = 0; i < g.trains.length; i++) train(ctx, g.trains[i], g.t);
+      for (i = 0; i < g.projs.length; i++) projectile(ctx, g, g.projs[i]);
+      for (i = 0; i < g.fx.length; i++) if (g.fx[i].k !== 'ghost') fx(ctx, g.fx[i]);
+
+      ctx.restore();
+    }
+    function tri(ctx, x1, y1, x2, y2, x3, y3) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+
+    /* ---------- 图鉴里的小头像 ---------- */
+    function icon(canvas, id, px) {
+      var dpr = Math.min(2.5, window.devicePixelRatio || 1), T = BW.TYPES[id], c = px / 2, r = px * 0.43;
+      canvas.width = Math.round(px * dpr); canvas.height = Math.round(px * dpr);
+      canvas.style.width = canvas.style.height = px + 'px';
+      var ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (id === 'blackhole') {
+        var glow = ctx.createRadialGradient(c, c, r * 0.3, c, c, r * 1.2); glow.addColorStop(0, 'rgba(64,36,120,0.6)'); glow.addColorStop(1, 'rgba(64,36,120,0)');
+        disc(ctx, c, c, r * 1.2); ctx.fillStyle = glow; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = T.rim; disc(ctx, c, c, r + 3); ctx.stroke();
+      }
+      baseBall(ctx, T, c, c, r, 0);
+      if (EMBLEM[id]) emblem(ctx, id, c, c, px * 0.5, T.ink, 2.1);
+    }
+
+    // 没选齐时的占位：选了的是真球，没选的是虚线圈
+    function idle(ctx, aId, bId, now) {
+      [[aId, 150, 300, '左方'], [bId, 450, 300, '右方']].forEach(function (s, i) {
+        var id = s[0], x = s[1], y = s[2] - (still ? 0 : 3 * Math.sin((now || 0) / 560 + i * 2.4));
+        if (id) {
+          var T = BW.TYPES[id];
+          baseBall(ctx, T, x, y, 34, 0);
+          if (EMBLEM[id]) emblem(ctx, id, x, y, 40, T.ink, 2.1);
+          label(ctx, '100', x, y + 7, 20, T.ink, darkInk(T) ? null : 'rgba(0,0,0,0.82)');
+        } else {
+          ctx.setLineDash([8, 7]); ctx.lineWidth = 2; ctx.strokeStyle = '#4a4a4e'; disc(ctx, x, y, 34); ctx.stroke(); ctx.setLineDash([]);
+          label(ctx, '？', x, y + 1, 30, '#6a6a70', null);
+        }
+        label(ctx, s[3], x, y + 60, 16, '#8a8a90', null);
+      });
+      label(ctx, '各挑一个小球，放进擂台', S / 2, 130, 20, '#8a8a90', null);
+    }
+
+    /* ---------- 擂台上的大字 ---------- */
+    // k = 0→1 的动画进度：从 1.7 倍缩到原大、由透明变实。fade = true 表示亮一下就淡走（「开打」）
+    function banner(ctx, text, color, k, fade) {
+      k = Math.max(0, Math.min(1, k));
+      var e = 1 - Math.pow(1 - k, 3), sc = 1.7 - 0.7 * e, size = text.length > 3 ? 54 : 96;
+      ctx.save();
+      ctx.globalAlpha = (fade ? 1 - k * k : 1) * (0.25 + 0.75 * e);
+      ctx.translate(S / 2, S / 2 - 10); ctx.scale(sc, sc);
+      ctx.rotate(-0.06);
+      ctx.font = 'bold ' + size + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 14; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText(text, 0, 0);
+      ctx.fillStyle = color; ctx.fillText(text, 0, 0);
+      ctx.restore();
+    }
+
+    // 大招播报：贴在擂台上方，左边的球靠左、右边的球靠右（带一道自己颜色的竖条）；全场事件居中、没有竖条。进场弹一下，最后 20% 滑走
+    function callout(ctx, text, side, color, k) {
+      var e = 1 - Math.pow(1 - Math.min(1, k * 6), 3), out = Math.max(0, (k - 0.8) / 0.2);
+      ctx.save();
+      ctx.globalAlpha = e * (1 - out);
+      ctx.font = 'bold 30px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      var w = ctx.measureText(text).width, x = side === 1 ? S - 28 - w : (side === 0 ? 28 : (S - w) / 2), y = 64;
+      if (side >= 0) { ctx.fillStyle = color; ctx.fillRect(side === 1 ? x + w + 12 : x - 12, y - 17, 6, 34); }
+      if (side >= 0) ctx.translate((side === 1 ? 1 : -1) * out * 40, 0); else ctx.translate(0, -out * 26);
+      ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.92)'; ctx.strokeText(text, x, y);
+      ctx.fillStyle = side < 0 ? '#ff7a6b' : '#ffffff'; ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    return { draw: draw, icon: icon, idle: idle, emblem: EMBLEM, banner: banner, callout: callout };
+  })();
+    
+</script>
+<script>
+
+    /* ================= 小球对战 · 页面交互 =================
+       引擎（BW）只管算，渲染（BWRender）只管画，这里只管把它们接到按钮和画布上。 */
+    (function () {
+        'use strict';
+        if (typeof BW === 'undefined' || typeof BWRender === 'undefined') return;
+        var TYPES = BW.TYPES, ORDER = BW.ORDER, SIZE = BW.SIZE, STEP = BW.STEP;
+        var $ = function (id) { return document.getElementById(id); };
+        var REDUCED = false;
+        try { REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+        var ICON_SVG = 'viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+        var ICON = {
+            pause: '<svg ' + ICON_SVG + '><path d="M5 3v10M11 3v10"/></svg>',
+            play: '<svg ' + ICON_SVG + '><path d="M5 3l8 5-8 5z"/></svg>',
+            restart: '<svg ' + ICON_SVG + '><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 2.6v2.8h-2.8"/></svg>',
+            back: '<svg ' + ICON_SVG + '><path d="M9.5 3.5L5 8l4.5 4.5M5 8h8"/></svg>',
+            swap: '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h11M11 2.5l3 3-3 3M13.5 10.5h-11M5 7.5l-3 3 3 3"/></svg>'
+        };
+
+        /* ---------- 状态 ---------- */
+        var st = { a: null, b: null, pa: null, pb: null, active: 'a', focus: null, g: null, running: false, paused: false, speed: 1, last: 0, acc: 0, overT: 0, seed: 1, ariaAt: 0,
+            phase: 'idle', introT: 0, goT: 0, koT: 0, callout: null, logSnap: [],   // 入场 / 开打 / K.O. 动画与大招播报
+            guess: -1, guessRun: 0, streak: null, streakTimer: 0, best: {}, wasReplay: false, seedLive: false,   // 竞猜押的那一方、连对次数；连胜挑战与本次打开页面里的最好成绩；这一局是不是回放；地址栏里的种子还作不作数
+            hpPrev: [-1, -1] };   // 不存本地战绩：关掉页面就清零
+        var cache = {};
+        // 按需重画：待机时画面不动就别每帧整幅重画（省电）。状态一变、尺寸一变、擂台滚回视野里才标「脏」
+        var dirty = true, needFit = true, inView = true;
+
+        /* ---------- 前缀（吸血 / 分裂 / 剧毒）：pa 给左方、pb 给右方 ---------- */
+        var PRE = BW.PRE, PRE_KEYS = [null].concat(BW.PRE_ORDER);
+        var PRE_DESC = {
+            '': '不加前缀，就是这个球本来的样子。',
+            leech: '打掉对手多少血，就把其中两成补回自己身上（不超过满血）。棋兵、小套娃打的也算。',
+            poison: '每次打中对手，都把这一下的两成转成毒伤，在 3 秒里慢慢扣掉。',
+            split: '倒下的瞬间裂成两个小的接着打：各带两成血量、伤害打六折，小的不再裂。'
+        };
+        // 纸面上用的前缀色：走 CSS 变量（浅色 / 深色模式各一套，定义在页面的 :root 里）
+        var PRE_INK = { leech: 'var(--bw-pre-leech)', split: 'var(--bw-pre-split)', poison: 'var(--bw-pre-poison)' };
+        function preOf(side) { return side === 'a' ? st.pa : st.pb; }
+        function nameOf(side) {
+            var id = st[side];
+            if (!id) return side === 'a' ? '左方' : '右方';
+            return (preOf(side) ? PRE[preOf(side)].name + ' ' : '') + TYPES[id].name;
+        }
+
+        // 黑底上够不够亮：太暗的球（黑洞）改用它的光环色
+        function onDark(T) {
+            var L = (0.299 * parseInt(T.color.substr(1, 2), 16) + 0.587 * parseInt(T.color.substr(3, 2), 16) + 0.114 * parseInt(T.color.substr(5, 2), 16)) / 255;
+            return L < 0.3 ? (T.rim || '#ffffff') : T.color;
+        }
+        function clock(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); }
+        function set(id, text) { if (cache[id] !== text) { cache[id] = text; $(id).textContent = text; } }
+        function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+
+        /* ---------- 画布 ---------- */
+        var canvas = $('bwArena'), ctx = canvas.getContext('2d');
+        // 画布跟着容器尺寸走。只在尺寸真变了的时候才量 clientWidth——以前每帧都读，等于每帧逼浏览器排一次版
+        function fit() {
+            if (!needFit) return;
+            needFit = false;
+            var css = canvas.clientWidth || 320, dpr = Math.min(2.5, window.devicePixelRatio || 1), px = Math.round(css * dpr);
+            if (canvas.width !== px) { canvas.width = px; canvas.height = px; }
+            ctx.setTransform(px / SIZE, 0, 0, px / SIZE, 0, 0);
+            dirty = true;
+        }
+        if (window.ResizeObserver) new ResizeObserver(function () { needFit = true; }).observe(canvas);
+        window.addEventListener('resize', function () { needFit = true; });
+        if (window.IntersectionObserver) new IntersectionObserver(function (es) { es.forEach(function (e) { inView = e.isIntersecting; if (inView) dirty = true; }); }).observe(document.querySelector('.bw-stage'));
+
+        /* ---------- 图鉴 ---------- */
+        function buildRoster() {
+            var root = $('bwRoster'), roles = [], byRole = {}, html = '', i, id, r;
+            for (i = 0; i < ORDER.length; i++) {
+                id = ORDER[i]; r = TYPES[id].role;
+                if (!byRole[r]) { byRole[r] = []; roles.push(r); }
+                byRole[r].push(id);
+            }
+            roles.forEach(function (role) {
+                html += '<div class="bw-group">' + role + ' · ' + byRole[role].length + ' 种</div><div class="bw-roster" role="group" aria-label="' + role + '">';
+                byRole[role].forEach(function (id) {
+                    html += '<button type="button" class="bw-ball" data-id="' + id + '" aria-pressed="false" aria-label="' + TYPES[id].name + '，' + TYPES[id].role + '"><canvas aria-hidden="true"></canvas><span class="bw-ball-name">' + TYPES[id].name + '</span></button>';
+                });
+                html += '</div>';
+            });
+            root.innerHTML = html;
+            each('#bwRoster .bw-ball', function (btn) { BWRender.icon(btn.querySelector('canvas'), btn.getAttribute('data-id'), 56); });
+            $('bwCount').textContent = '共 ' + ORDER.length + ' 种，点一下看技能';
+            $('bwSub').textContent = '挑两个小球放进擂台：满场乱飞、碰壁就弹，撞在一起两边都掉血 · 远程有射程、贴脸会被压制 · 共 ' + ORDER.length + ' 种';
+        }
+
+        function slotHtml(side) {
+            var id = st[side], pos = side === 'a' ? '左 方' : '右 方', pre = preOf(side);
+            if (!id) return '<span class="bw-slot-pos">' + pos + '</span><span class="bw-slot-empty">点我，再去图鉴里挑一个</span>';
+            return '<span class="bw-slot-pos">' + pos + '</span><canvas aria-hidden="true"></canvas><span class="bw-slot-name">' +
+                (pre ? '<b class="bw-slot-pre" style="color:' + PRE_INK[pre] + '">' + PRE[pre].name + '</b>' : '') + TYPES[id].name + '</span><span class="bw-slot-skill">' + TYPES[id].skill + '</span>';
+        }
+        // 前缀条跟着「当前选中的一方」走：点哪个槽位，前缀就加给谁
+        function renderPre() {
+            var side = st.active, cur = preOf(side) || '', html = '', i, key;
+            $('bwPreTitle').textContent = '前缀 · 加给' + (side === 'a' ? '左方' : '右方') + (st[side] ? '的' + TYPES[st[side]].name : '');
+            for (i = 0; i < PRE_KEYS.length; i++) {
+                key = PRE_KEYS[i];
+                html += '<button type="button" class="bw-pre-chip" data-pre="' + (key || '') + '" aria-pressed="' + ((key || '') === cur) + '">' + (key ? PRE[key].name : '不加') + '</button>';
+            }
+            $('bwPreChips').innerHTML = html;
+            $('bwPreDesc').textContent = PRE_DESC[cur];
+        }
+        function renderPick() {
+            ['a', 'b'].forEach(function (side) {
+                var el = $(side === 'a' ? 'bwSlotA' : 'bwSlotB');
+                el.innerHTML = slotHtml(side);
+                el.classList.toggle('active', st.active === side);
+                if (st[side]) BWRender.icon(el.querySelector('canvas'), st[side], 64);
+            });
+            each('#bwRoster .bw-ball', function (btn) {
+                var id = btn.getAttribute('data-id'), tag = btn.querySelector('.bw-pick-tag'), side = id === st.a ? (id === st.b ? 'both' : 'a') : (id === st.b ? 'b' : null);
+                if (side) btn.setAttribute('data-side', side); else btn.removeAttribute('data-side');
+                btn.setAttribute('aria-pressed', side ? 'true' : 'false');
+                if (side && !tag) { tag = document.createElement('span'); tag.className = 'bw-pick-tag'; btn.appendChild(tag); }
+                if (tag) tag.textContent = side === 'both' ? '左右' : (side === 'a' ? '左' : '右');
+            });
+            $('bwStart').disabled = !(st.a && st.b);
+            $('bwNameA').textContent = nameOf('a');
+            $('bwNameB').textContent = nameOf('b');
+            $('bwNameA').style.color = st.a ? onDark(TYPES[st.a]) : '';
+            $('bwNameB').style.color = st.b ? onDark(TYPES[st.b]) : '';
+            $('bwBarNameA').textContent = st.a ? nameOf('a') : '—';
+            $('bwBarNameB').textContent = st.b ? nameOf('b') : '—';
+            renderPre();
+            cache = {};
+        }
+
+        function renderCodex() {
+            var el = $('bwCodex'), id = st.focus;
+            if (!id) { el.innerHTML = '<div></div><div class="bw-slot-empty">点一下下面的小球，看它的技能和定位。</div>'; return; }
+            var T = TYPES[id], s = T.stats;
+            function stat(name, v) { var d = '', i; for (i = 1; i <= 5; i++) d += '<i class="' + (i <= v ? 'on' : '') + '"></i>'; return '<div class="bw-stat">' + name + '<div class="bw-dots" aria-label="' + name + ' ' + v + ' / 5">' + d + '</div></div>'; }
+            el.innerHTML = '<div><canvas aria-hidden="true"></canvas></div><div><h3>' + T.name + '<span class="bw-role-tag">' + T.role + '</span></h3>' +
+                '<div class="bw-skill-name">' + T.skill + '</div><p>' + T.desc + '</p>' +
+                '<div class="bw-stats">' + stat('速度', s.spd) + stat('射程', s.rng) + stat('爆发', s.pow) + stat('生存', s.sus) + '</div>' +
+                '<div class="bw-codex-hp">血量 ' + T.hp + '</div></div>';
+            BWRender.icon(el.querySelector('canvas'), id, 56);
+        }
+
+        /* ---------- 开打 / 收场 ---------- */
+        function preview() {
+            var g = BW.create(st.a || 'boxer', st.b || 'spikes', 7, [st.pa, st.pb], true);   // 待机不跑入场效果（noStart）：国王的棋兵、尖刺的刺墙等真开打才出
+            if (!(st.a && st.b)) { g.units[0].alive = false; g.units[1].alive = false; }   // 没选齐就空场
+            st.g = g; st.running = false; st.paused = false; st.overT = 0; st.phase = 'idle';
+            st.introT = 0; st.goT = 0; st.koT = 0; st.callout = null; st.logSnap = []; st.hpPrev = [-1, -1];
+            st.seedLive = false;                    // 换了人，上一个种子就不作数了
+            stopStreak();
+            $('bwResult').classList.remove('show');
+            cache = {};
+            dirty = true;
+            if (st.a && st.b) syncUrl();
+        }
+        // 地址栏跟着对局走：a / b 是双方，s 是这一局的种子（回放和分享同一局靠它）
+        function syncUrl() {
+            var q = '?a=' + st.a + '&b=' + st.b + (st.pa ? '&pa=' + st.pa : '') + (st.pb ? '&pb=' + st.pb : '') + (st.seedLive ? '&s=' + st.seed : '');
+            try { if (history && history.replaceState) history.replaceState(null, '', q); } catch (e) {}
+        }
+        // 擂台没完整露在屏幕里就把整张卡片顶到最上面：按钮排在擂台上方，这样不会被站点右侧的悬浮按钮压到
+        function focusStage() {
+            var box = $('bwArena').getBoundingClientRect();
+            if (box.bottom > innerHeight - 20 || box.top < 0) $('bwArena').closest('.bw-stage').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+        }
+        // begin = 真正开打一条对局。新对局换种子；回放沿用刚才的种子——同一个种子复现同一局
+        function begin(seed, guessSide, isReplay) {
+            if (st.streakTimer) { clearTimeout(st.streakTimer); st.streakTimer = 0; }
+            st.seed = seed; st.seedLive = true; st.guess = guessSide; st.wasReplay = !!isReplay;
+            st.g = BW.create(st.a, st.b, st.seed, [st.pa, st.pb]);
+            st.running = true; st.paused = false; st.overT = 0; st.acc = 0; st.last = 0; st.hpPrev = [-1, -1];
+            st.phase = REDUCED ? 'fight' : 'intro'; st.introT = 0; st.goT = 0; st.koT = 0; st.callout = null; st.logSnap = [];
+            $('bwResult').classList.remove('show'); $('bwStreakStop').hidden = true;
+            setCtrl(); syncUrl(); focusStage(); dirty = true;
+        }
+        function start() { if (st.a && st.b) begin((Math.random() * 4294967295) >>> 0, -1, false); }
+        function replay() { if (st.a && st.b && st.seedLive) { stopStreak(); begin(st.seed, -1, true); } }   // 回放这一局：不重新结算竞猜，也不算进连胜
+        function finish() {
+            var g = st.g, w = g.winner === 0 ? TYPES[st.a] : (g.winner === 1 ? TYPES[st.b] : null), extra = '', sk = st.streak, sid;
+            st.running = false; st.phase = 'result'; st.callout = null;   // koT 留着：结算层背后的 K.O. 大字要一直亮着
+            var replayed = st.wasReplay, go = $('bwGuessOut'), stop = $('bwStreakStop');
+            stop.hidden = true;
+            go.hidden = st.guess < 0;
+            go.className = 'bw-guess-out ' + (g.winner === st.guess ? 'ok' : 'no');
+            go.textContent = st.guess < 0 ? '' : (g.winner === st.guess ? '猜对了' : '猜错了') + '：你押的是 ' + nameOf(st.guess === 0 ? 'a' : 'b');
+            if (!replayed) {
+                if (st.guess >= 0) {                     // 竞猜连对：只算这次打开页面以后的
+                    st.guessRun = g.winner === st.guess ? st.guessRun + 1 : 0;
+                    if (st.guessRun > 1) go.textContent += '，已连对 ' + st.guessRun + ' 次';
+                }
+                if (sk) {                                 // 连胜挑战：赢了接着打下一个随机对手，输了就停
+                    sid = sk.id;
+                    if (g.winner === 0) {
+                        sk.n++;
+                        if (sk.n > (st.best[sid] || 0)) st.best[sid] = sk.n;
+                        extra = ' · 连胜 ' + sk.n + ' 场，下一场马上开始';
+                        stop.hidden = false;
+                        st.streakTimer = setTimeout(streakNext, REDUCED ? 900 : 1800);
+                    } else {
+                        extra = ' · 连胜停在 ' + sk.n + ' 场（这次打开页面里最好 ' + (st.best[sid] || 0) + ' 场）';
+                        st.streak = null;
+                    }
+                }
+            } else { extra = ' · 回放'; }
+            $('bwWinner').textContent = w ? nameOf(g.winner === 0 ? 'a' : 'b') + ' 赢了' : '同归于尽';
+            $('bwWinner').style.color = w ? onDark(w) : '#ffffff';
+            $('bwResultMeta').textContent = '用时 ' + clock(g.endT) + ' · 总伤害 ' + Math.round(g.dealt[0]) + ' : ' + Math.round(g.dealt[1]) +
+                (st.a === st.b ? (st.pa === st.pb ? ' · 镜像对局' : ' · 同一个球，比前缀') : '') + extra;
+            $('bwResult').classList.add('show');
+            $('bwArena').setAttribute('aria-label', $('bwWinner').textContent + '，' + $('bwResultMeta').textContent);
+            setCtrl(); dirty = true;
+        }
+        function back() {
+            st.running = false; st.phase = 'idle';
+            preview(); setCtrl();
+            $('bwCount').closest('.bw-card').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+        }
+        function setCtrl() {
+            var g = st.g, staged = !st.running && !!st.a && !!st.b && !!g && !g.over && g.t === 0;   // 选好了还没开打：暂停键的位置先顶「开打」
+            $('bwPause').disabled = !st.running && !staged;
+            $('bwPause').innerHTML = st.running ? (st.paused ? ICON.play + '继续' : ICON.pause + '暂停') : (staged ? ICON.play + '开打' : ICON.pause + '暂停');
+            $('bwSpeed').disabled = !st.running;
+            $('bwSpeed').innerHTML = '×' + st.speed;
+            $('bwSpeed').setAttribute('aria-label', '当前 ' + st.speed + ' 倍速，点击切换');
+            $('bwRestart').disabled = !(st.a && st.b);
+            $('bwRestart').innerHTML = ICON.restart + '重开';
+            $('bwBack').disabled = !(st.a || st.b);   // 对战中随时能回去换球
+            $('bwBack').innerHTML = ICON.back + '返回';
+            $('bwBack').setAttribute('aria-label', '返回选择');
+            $('bwReplay').disabled = !st.seedLive;
+            renderGuess(); dirty = true;
+        }
+
+        /* ---------- 每帧：推进 + 画面文字 ---------- */
+        function sideHp(g, side) {
+            var main = side === 0 ? g.a : g.b, i, u, n = 0, hp = 0;
+            if (main.alive) return { hp: Math.max(0, Math.ceil(main.hp)), max: main.maxHp, note: '' };
+            for (i = 0; i < g.units.length; i++) { u = g.units[i]; if (u.alive && u.side === side) { n++; hp += u.hp; } }
+            return { hp: hp, max: 100, note: n ? '残部 ×' + n : '' };
+        }
+        // 血条：白条立刻到位，后面拖一条红影慢慢追上来；回血时两条一起走。血不到三成加个闪烁
+        // 用 scaleX 画（改 width 会每帧触发排版）
+        function barFill(side, frac, low) {
+            frac = Math.max(0, Math.min(1, frac));
+            var fill = $(side ? 'bwFillB' : 'bwFillA'), ghost = $(side ? 'bwGhostB' : 'bwGhostA'), prev = st.hpPrev[side];
+            ghost.parentNode.classList.toggle('low', !!low);
+            if (frac === prev) return;
+            var tf = function (f) { return 'scaleX(' + f + ')'; };
+            fill.style.transform = tf(frac);
+            if (frac < prev) {                            // 掉血：红影先停在原处，下一帧再往新位置追
+                ghost.classList.remove('follow');
+                ghost.style.transform = tf(prev);
+                requestAnimationFrame(function () { ghost.style.transform = tf(frac); });
+            } else { ghost.classList.add('follow'); ghost.style.transform = tf(frac); }
+            st.hpPrev[side] = frac;
+        }
+        function hud(g, now) {
+            var A = sideHp(g, 0), B = sideHp(g, 1), txt;
+            set('bwHpA', A.hp + (A.note ? ' ' + A.note : ''));
+            set('bwHpB', B.hp + (B.note ? ' ' + B.note : ''));
+            barFill(0, A.hp / A.max, A.hp <= A.max * 0.3);
+            barFill(1, B.hp / B.max, B.hp <= B.max * 0.3);
+            set('bwClock', clock(g.t));
+            if (!st.a || !st.b) txt = '从下面的图鉴里挑两个小球';
+            else if (!st.running && !g.over && g.t === 0) txt = '已就位，押一把或直接开打';
+            else if (st.phase === 'intro') txt = '双方入场';
+            else if (g.over) txt = '胜负已分';
+            else if (st.paused) txt = '已暂停';
+            else {
+                var last = g.log.length ? g.log[g.log.length - 1] : null;
+                txt = '观看中 · ' + (last ? (last.side === 0 ? nameOf('a') : last.side === 1 ? nameOf('b') : '') + (last.side >= 0 ? ' ' : '') + last.text : '双方入场');
+            }
+            set('bwStatus', txt);
+            var logHtml = '', i, e;
+            for (i = Math.max(0, g.log.length - 5); i < g.log.length; i++) {
+                e = g.log[i];
+                logHtml += '<li><em>' + clock(e.t) + '</em><b>' + (e.side === 0 ? nameOf('a') : e.side === 1 ? nameOf('b') : '全场') + '</b> ' + e.text + '</li>';
+            }
+            if (cache.log !== logHtml) { cache.log = logHtml; $('bwLog').innerHTML = logHtml; }
+            if (now - st.ariaAt > 600) {
+                st.ariaAt = now;
+                canvas.setAttribute('aria-label', '对战擂台：左 ' + (st.a ? nameOf('a') : '空位') + ' ' + A.hp + ' 点，右 ' + (st.b ? nameOf('b') : '空位') + ' ' + B.hp + ' 点，' + txt);
+            }
+        }
+        function loop(now) {
+            requestAnimationFrame(loop);
+            var g = st.g;
+            if (!g) return;
+            fit();
+            var live = false;   // 这一帧画面会不会变
+            if (st.running && !st.paused) {
+                if (!st.last) st.last = now;
+                var dt = Math.min(0.1, (now - st.last) / 1000);
+                st.last = now;
+                live = true;
+                if (st.phase === 'intro') {                       // 开打前先亮一下 VS，擂台停住不推进
+                    if (!st.introT) st.introT = now;
+                    if (now - st.introT >= 420) { st.phase = 'fight'; st.goT = now; st.acc = 0; }
+                } else {
+                    if (g.over && !st.koT) { st.koT = now; st.phase = 'ko'; }   // K.O.：后半拍放慢，看清最后一击
+                    st.acc += dt * st.speed * (st.koT && !REDUCED ? 0.28 : 1);
+                    var n = 0;
+                    while (st.acc >= STEP && n < 20) { BW.step(g); st.acc -= STEP; n++; }
+                    if (!st.koT) { callouts(g, now); trails(g); }
+                    if (g.over) { st.overT += dt; if (st.overT > (REDUCED ? 0.7 : 1.25)) { finish(); return; } }
+                }
+            } else { st.last = 0; }
+            if (st.phase === 'ko' || st.phase === 'intro' || st.callout || (st.goT && now - st.goT < 320)) live = true;
+            // 待机时只有选了球才让它轻轻浮动；没选球、或者擂台滚出屏幕，就一帧都不画
+            if (!live && inView && !REDUCED && g.t === 0 && (st.a || st.b)) live = true;
+            if (!live && !dirty) return;
+            dirty = false;
+            BWRender.draw(ctx, g, REDUCED, now);
+            if (!st.running && g.t === 0 && !(st.a && st.b)) BWRender.idle(ctx, st.a, st.b, now);
+            overlays(now);
+            hud(g, now);
+        }
+
+        /* ---------- 播报 / 残影 / 擂台上的大字 ---------- */
+        // 哪些战报算「大招」：在擂台上方弹播报（带球色的竖条）。side = -1 的是全场事件
+        var CALLOUT = { '领域展开': 1, '将军': 1, '发车': 1, '卷簧把对手崩飞': 1, '砸了下来': 1, '滚起来了': 1, '夹住了': 1, '又装一个发射器，连成激光网': 1,
+            '背水一战': 1, '裂成两个小的接着打': 1 };
+        // 战报里新冒出来的「大招」在擂台上方弹一条播报；普通小招只进下面的战报，不刷屏。同一拍有好几条只弹最后一条，最多每 0.5 秒一条
+        function callouts(g, now) {
+            var snap = st.logSnap, log = g.log, at = snap.length ? log.indexOf(snap[snap.length - 1]) : -1;
+            var fresh = at >= 0 ? log.slice(at + 1) : log.slice(-1), e, i;
+            st.logSnap = log.slice();
+            for (i = 0; i < fresh.length; i++) {
+                e = fresh[i];
+                if (!CALLOUT[e.text]) continue;
+                if (st.callout && e.side >= 0 && st.callout.side >= 0 && now - st.callout.t0 < 450) continue;   // 接连放大招：前一条才出来半秒就让它先演完
+                st.callout = { text: e.text, side: e.side, t0: now, color: e.side === 0 ? onDark(TYPES[st.a]) : (e.side === 1 ? onDark(TYPES[st.b]) : '#ff5b5b') };
+            }
+        }
+        // 被崩飞、冲刺这些很快的球，身后拖一串淡淡的影子；侧闪的那一下也拖
+        function trails(g) {
+            for (var i = 0; i < g.units.length; i++) {
+                var u = g.units[i], vx = u.vx + u.kx, vy = u.vy + u.ky;
+                if (!u.alive || (vx * vx + vy * vy < 360 * 360 && u.dodgeT <= 0)) continue;
+                BW.fx(g, { k: 'ghost', x: u.x, y: u.y, r: u.r * 0.92, life: 0.2, color: u.type.id === 'blackhole' ? (u.type.rim || '#ffffff') : u.type.color });
+            }
+        }
+        function overlays(now) {
+            if (st.phase === 'intro') BWRender.banner(ctx, 'VS', '#ffffff', (now - st.introT) / 420);
+            else if (st.koT) BWRender.banner(ctx, st.g.winner < 0 ? '同归于尽' : 'K.O.', '#ff5b5b', REDUCED ? 1 : (now - st.koT) / 260);
+            else if (st.goT && now - st.goT < 320) BWRender.banner(ctx, '开打', '#ffffff', (now - st.goT) / 320, true);
+            var c = st.callout;
+            if (c) { if (now - c.t0 > 1100) st.callout = null; else BWRender.callout(ctx, c.text, c.side, c.color, (now - c.t0) / 1100); }
+        }
+
+        /* ---------- 竞猜 / 连胜挑战 ---------- */
+        function renderGuess() {
+            var show = !st.running && !!st.a && !!st.b && !!st.g && !st.g.over && st.g.t === 0;
+            $('bwGuess').hidden = !show;
+            document.body.classList.toggle('bw-ready', !!show);
+            if (show) {
+                $('bwGuessA').textContent = '押 ' + nameOf('a');
+                $('bwGuessB').textContent = '押 ' + nameOf('b');
+                $('bwQuickBtn').textContent = '开打：' + nameOf('a') + ' 对 ' + nameOf('b');
+            }
+        }
+        function guess(side) { if (st.a && st.b && !st.running) begin((Math.random() * 4294967295) >>> 0, side, false); }
+        function randomOther(id) { var j = Math.floor(Math.random() * ORDER.length); return ORDER[j] === id ? ORDER[(j + 1) % ORDER.length] : ORDER[j]; }
+        function stopStreak() { if (st.streakTimer) { clearTimeout(st.streakTimer); st.streakTimer = 0; } st.streak = null; $('bwStreakStop').hidden = true; }
+        function streakNext() {
+            var sk = st.streak; st.streakTimer = 0;
+            if (!sk) return;
+            st.b = randomOther(sk.id); st.pb = rollPre(); st.active = 'b';     // 下一个对手：随机球，一半机会带前缀
+            renderPick(); renderCodex(); start();
+        }
+        function streakStart() {
+            var id = st.a || ORDER[Math.floor(Math.random() * ORDER.length)];
+            st.streak = { id: id, n: 0 }; st.a = id; st.b = randomOther(id); st.pb = rollPre(); st.active = 'b'; st.focus = id;   // 左边这个球带着你选的前缀连着打
+            renderPick(); renderCodex(); start();
+        }
+
+        /* ---------- 选球 ---------- */
+        function pick(id) {
+            st[st.active] = id;
+            st.focus = id;
+            var other = st.active === 'a' ? 'b' : 'a';
+            if (!st[other]) st.active = other;
+            preview();   // 对战中换人：回到待开打
+            renderPick(); renderCodex(); setCtrl();
+        }
+
+        /* ---------- 事件 ---------- */
+        $('bwRoster').addEventListener('click', function (ev) {
+            var btn = ev.target.closest ? ev.target.closest('.bw-ball') : null;
+            if (btn) pick(btn.getAttribute('data-id'));
+        });
+        $('bwSlotA').addEventListener('click', function () { st.active = 'a'; renderPick(); });
+        $('bwSlotB').addEventListener('click', function () { st.active = 'b'; renderPick(); });
+        $('bwSwap').addEventListener('click', function () {
+            var t = st.a; st.a = st.b; st.b = t;
+            t = st.pa; st.pa = st.pb; st.pb = t;      // 前缀跟着球走
+            preview();
+            renderPick(); setCtrl();
+        });
+        $('bwStart').addEventListener('click', start);
+        // 随机配对：两边各有一半机会带一个随机前缀
+        function rollPre() { return Math.random() < 0.5 ? null : PRE_ORDER[Math.floor(Math.random() * PRE_ORDER.length)]; }
+        var PRE_ORDER = BW.PRE_ORDER;
+        $('bwRandom').addEventListener('click', function () {
+            var i = Math.floor(Math.random() * ORDER.length), j = i;
+            while (j === i) j = Math.floor(Math.random() * ORDER.length);
+            stopStreak();
+            st.a = ORDER[i]; st.b = ORDER[j]; st.pa = rollPre(); st.pb = rollPre(); st.active = 'b'; st.focus = st.a;
+            renderPick(); renderCodex(); start();
+        });
+        $('bwPreChips').addEventListener('click', function (ev) {
+            var btn = ev.target.closest ? ev.target.closest('.bw-pre-chip') : null;
+            if (!btn) return;
+            st[st.active === 'a' ? 'pa' : 'pb'] = btn.getAttribute('data-pre') || null;
+            stopStreak();
+            preview(); renderPick(); setCtrl();      // 对战中改前缀：回到待开打
+        });
+        $('bwQuickBtn').addEventListener('click', function () { start(); focusStage(); });   // 手机底部那条「开打」
+        $('bwReplay').addEventListener('click', replay);
+        $('bwGuessA').addEventListener('click', function () { guess(0); });
+        $('bwGuessB').addEventListener('click', function () { guess(1); });
+        $('bwStreak').addEventListener('click', streakStart);
+        $('bwStreakStop').addEventListener('click', function () {
+            stopStreak();
+            $('bwResultMeta').textContent = $('bwResultMeta').textContent.replace('，下一场马上开始', '，挑战已停止');
+        });
+        $('bwPause').addEventListener('click', function () { if (st.running) { st.paused = !st.paused; setCtrl(); } else if (!$('bwPause').disabled) start(); });
+        $('bwSpeed').addEventListener('click', function () { st.speed = st.speed === 1 ? 2 : (st.speed === 2 ? 4 : 1); setCtrl(); });
+        $('bwRestart').addEventListener('click', start);
+        $('bwBack').addEventListener('click', back);
+        $('bwAgain').addEventListener('click', start);
+        $('bwShare').addEventListener('click', function () {
+            // 带上种子：对方打开的就是这一局（原样重放，不计对方战绩）
+            var url = location.origin + location.pathname + '?a=' + st.a + '&b=' + st.b +
+                (st.pa ? '&pa=' + st.pa : '') + (st.pb ? '&pb=' + st.pb : '') + '&s=' + st.seed + '&auto=1';
+            var done = function () { $('bwShare').textContent = '已复制'; setTimeout(function () { $('bwShare').textContent = '复制对局链接'; }, 1600); };
+            if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(done, function () {}); }
+            else { var ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} document.body.removeChild(ta); }
+        });
+        document.addEventListener('visibilitychange', function () { if (document.hidden && st.running && !st.paused) { st.paused = true; setCtrl(); } });
+        document.addEventListener('keydown', function (ev) {
+            if (ev.code !== 'Space' || !st.running || ev.repeat) return;
+            var tag = (ev.target && ev.target.tagName) || '';
+            if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'A') return;
+            ev.preventDefault(); st.paused = !st.paused; setCtrl();
+        });
+
+        /* ---------- 启动 ---------- */
+        (function init() {
+            var q = location.search;   // 先把地址栏参数读出来——下面的 preview() 会改写地址
+            var m = q.match(/[?&]a=([a-z]+)/), n = q.match(/[?&]b=([a-z]+)/), s = q.match(/[?&]s=(\d{1,10})/);
+            if (m && TYPES[m[1]] && !TYPES[m[1]].hidden) st.a = m[1];
+            if (n && TYPES[n[1]] && !TYPES[n[1]].hidden) st.b = n[1];
+            var pa = q.match(/[?&]pa=(leech|split|poison)/), pb = q.match(/[?&]pb=(leech|split|poison)/);
+            if (pa && st.a) st.pa = pa[1];
+            if (pb && st.b) st.pb = pb[1];
+            if (!st.a && st.b) { st.a = st.b; st.b = null; st.pa = st.pb; st.pb = null; }
+            if (st.a && !st.b) st.active = 'b';
+            st.focus = st.a || st.b;
+            $('bwSwap').innerHTML = ICON.swap;
+            buildRoster(); renderPick(); renderCodex(); preview(); setCtrl();
+            if (st.a && st.b && /[?&]auto=1/.test(q)) {
+                // 带种子的链接 = 原样重放这一局（不计战绩）；不带种子的 = 直接开打一场新的
+                begin(s ? (parseInt(s[1], 10) >>> 0) : ((Math.random() * 4294967295) >>> 0), -1, !!s);
+                setTimeout(focusStage, 1200);   // 载入那一刻的滚动在手机上会被后续布局打断，晚一点再顶一次
+            }
+        })();
+        requestAnimationFrame(loop);
+    })();
+    
+</script>
+</body>
+</html>

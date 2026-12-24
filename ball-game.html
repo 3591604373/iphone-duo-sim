@@ -854,6 +854,30 @@ var BW = (function () {
   // 木板落点：多数立在自己和对手之间，而且偏向对手那一头——对手冲过来先撞板，自己身后留着走位的余地
   // （板子对自己也是实体的，铺在脚边等于给自己挖坑）；其余随机撒
   // 老木师的木板贴着擂台四边放；已经有木板时，从已有木板旁边接着往外接
+  // 老木师撞墙时放一块木板：贴在撞到的那面墙上，位置就在撞击点；那一段已经铺了就沿墙挪一个板位
+  function carpenterWallPlank(g, u, nx, ny) {
+    var mine = 0;
+    for (var bi = 0; bi < g.blocks.length; bi++) if (g.blocks[bi].side === u.side) mine++;
+    if (mine >= 40) return;
+    var v = !!nx, cx, cy, k;
+    for (k = 0; k < 12; k++) {
+      var off = ((k + 1) >> 1) * 70 * (k % 2 ? -1 : 1);
+      if (v) { cx = nx > 0 ? 21 : SIZE - 21; cy = clamp(u.y + off, 39, SIZE - 39); }
+      else { cy = ny > 0 ? 21 : SIZE - 21; cx = clamp(u.x + off, 39, SIZE - 39); }
+      if (plankBlocked(g, cx, cy, v)) continue;
+      wallBlockRaw(g, u, cx, cy, v);
+      return;
+    }
+  }
+  function wallBlockRaw(g, owner, cx, cy, v) {
+    var w = v ? 30 : 66, h = v ? 66 : 30;
+    var x = clamp(cx - w / 2, 6, SIZE - w - 6), y = clamp(cy - h / 2, 6, SIZE - h - 6);
+    var b = { side: owner.side, owner: owner, x: x, y: y, w: w, h: h, hp: 14, maxHp: 14, style: 'carpenter', born: g.t };
+    g.blocks.push(b);
+    burst(g, cx, cy, '#b98045', 4, 100);
+    return b;
+  }
+
   function plankBlocked(g, x, y, v) {
     var w = v ? 30 : 66, h = v ? 66 : 30, l = x - w / 2, t = y - h / 2;
     for (var i = 0; i < g.blocks.length; i++) {
@@ -1073,10 +1097,15 @@ var BW = (function () {
     if (u.x > SIZE - R) { u.x = SIZE - R; nx = -1; }
     if (u.y < R) { u.y = R; ny = 1; }
     if (u.y > SIZE - R) { u.y = SIZE - R; ny = -1; }
-    if (!nx && !ny) return;
+    if (!nx && !ny) { u.wallId = ''; return; }
+    var wallId = nx ? (nx > 0 ? 'L' : 'R') : (ny > 0 ? 'T' : 'B');
+    var isNewTouch = u.wallId !== wallId;
+    u.wallId = wallId;
     if (nx) { if (u.vx * nx < 0) u.vx = -u.vx; u.kx = Math.abs(u.kx) * 0.7 * nx; }
     if (ny) { if (u.vy * ny < 0) u.vy = -u.vy; u.ky = Math.abs(u.ky) * 0.7 * ny; }
     bounce(g, u, nx, ny);
+    // 老木师：每次碰到墙就贴墙放一块木板，不设冷却（撞到别的墙再回来又放一块）
+    if (isNewTouch && u.type.id === 'carpenter' && u.main) carpenterWallPlank(g, u, nx, ny);
     if (u.dir) u.dir.a = Math.atan2(u.vy, u.vx);
     var s = g.spiked[1 - u.side];
     if (s && s.alive && g.t - (u.cd.wall || 0) > 0.7) {
@@ -1733,7 +1762,7 @@ var BW = (function () {
   def({
     id: 'carpenter', name: '老木师', color: '#b98045', ink: '#ffffff', role: '场地', speed: 194,
     skill: '铺木板 · 修墙',
-    desc: '贴着擂台墙边铺橡木木板，并沿着已有的木板继续往两边接：挡路又挡飞行物，对手撞上尖锐面会被扎 3 点（板子 14 点耐久）；每 2.8 秒修补一次被打坏的板子（一次补 2 块、各 4 点），修补的瞬间无敌 0.4 秒；对手在 420 以内时，每 3.2 秒在它脚下架起木架，0.55 秒后合拢——圈会跟到最后一刻前 0.35 秒，没跑掉就 7 点伤害并眩晕。',
+    desc: '每次撞到擂台墙边就当场铺一块橡木木板（不设冷却，位置就在撞击点旁边）：挡路又挡飞行物，对手撞上尖锐面会被扎 3 点（板子 14 点耐久）；每 2.8 秒修补一次被打坏的板子（一次补 2 块、各 4 点），修补的瞬间无敌 0.4 秒；对手在 420 以内时，每 3.2 秒在它脚下架起木架，0.55 秒后合拢——圈会跟到最后一刻前 0.35 秒，没跑掉就 7 点伤害并眩晕。',
     stats: { spd: 3, rng: 3, pow: 3, sus: 4 },
     update: function (g, u, e) {
       wander(g, u, e);
@@ -1751,13 +1780,6 @@ var BW = (function () {
         say(g, u, '修补木墙');
       }
       if (u.mark) { if (u.mark.ttl > 0.35) { u.mark.x = clamp(e.x, 70, SIZE - 70); u.mark.y = clamp(e.y, 70, SIZE - 70); } else u.mark = null; }
-      if (countSide(g, 'blocks', u) < 16 && ready(g, u, 'plank', 1.2)) {
-        for (var attempt = 0; attempt < 8; attempt++) {
-          var c = carpenterWallSpot(g, u);
-          if (plankBlocked(g, c.x, c.y, c.v)) continue;
-          if (blockAdd(g, u, c.x, c.y, c.v)) break;
-        }
-      }
       if (dist(u, e) <= 420 && ready(g, u, 'trap', 3.2)) {
         say(g, u, '架起木架');
         var p = leadPoint(g, e, 0.35, 24);
